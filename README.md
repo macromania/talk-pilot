@@ -69,9 +69,7 @@ again for any sentence it left out. Set `readout.mode` to `summary` for short su
    copilot plugin install talk-pilot@talk-pilot
    ```
 
-   The repo is private for now, so run both with your GitHub token for it, for example
-   `GH_TOKEN=$(gh auth token --user macromania) copilot plugin …`. Update later with
-   `copilot plugin update talk-pilot`.
+   Update later with `copilot plugin update talk-pilot`.
 
 3. In a Copilot CLI session, run `/talk`. The first run builds the audio helper, which takes a
    few seconds. macOS asks once to let your terminal app use the microphone.
