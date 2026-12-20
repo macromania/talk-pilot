@@ -16,7 +16,10 @@ const handlers = {
         const [sub = "", ...rest] = args.trim().split(/\s+/);
         if (!sub) controller.start();
         else if (sub === "voice") controller.chooseVoice(rest.join(" "));
-        else session.log(`talk-pilot: unknown option "${sub}". Use /talk, /talk voice, or /talk voice <name>.`, { level: "warning" });
+        else session.log(`talk-pilot: unknown option "${sub}". Use /talk, /talk-voice, or /talk-voice <name>.`, { level: "warning" });
+    },
+    "talk-voice": ({ args = "" }) => {
+        controller.chooseVoice(args);
     },
     shush: () => {
         controller.stop("voice stopped");
