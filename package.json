@@ -1,6 +1,6 @@
 {
   "name": "talk-pilot",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Voice conversations with GitHub Copilot CLI through GPT-Live on Azure.",
   "type": "module",
