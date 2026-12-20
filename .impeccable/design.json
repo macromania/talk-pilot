@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-20T20:05:54.341Z",
+  "generatedAt": "2026-12-20T21:34:17.000Z",
   "title": "Design System: talk-pilot",
   "extensions": {
     "colorMeta": {
@@ -177,12 +177,12 @@
         "purpose": "The repository URL at the foot of the card, 36 px so it survives a 340 px phone feed."
       },
       "label": {
-        "displayName": "Chip label",
-        "purpose": "Uppercase channel readouts on the card, 24 px, the smallest information on the card."
+        "displayName": "Label",
+        "purpose": "Uppercase front-panel keys and channel readout on the card, 24 px, the smallest information on the card."
       },
       "label-axis": {
         "displayName": "Axis label",
-        "purpose": "Graticule numbers and +/− on the scope screen. Scale texture, not information."
+        "purpose": "The + and − ends of the vertical axis on the scope screen, 15 px scale texture."
       }
     },
     "shadows": [],
@@ -201,7 +201,7 @@
       {
         "name": "card-phone-feed",
         "value": "340px",
-        "purpose": "Displayed width of the social preview card in a phone feed; chips (24 px) and the URL caption (36 px) must stay legible."
+        "purpose": "Displayed width of the social preview card in a phone feed; keys and readout (24 px) and the URL caption (36 px) must stay legible."
       },
       {
         "name": "header-phone-column",
@@ -224,38 +224,30 @@
       "kind": "custom",
       "refersTo": "wordmark",
       "description": "The card lockup: lowercase wordmark at 136 px in CH1 Phosphor over the two-line 40 px tagline. Shown at half size.",
-      "html": "<div class=\"ds-bench ds-half\"><h1 class=\"ds-wordmark\">talk-pilot</h1><p class=\"ds-tagline\">Talk to GitHub Copilot CLI.<br>Hear it answer.</p></div>",
+      "html": "<div class=\"ds-bench ds-half\"><h1 class=\"ds-wordmark\">talk-pilot</h1><p class=\"ds-tagline\">Stop reading the stream.<br>Start talking to Copilot CLI.</p></div>",
       "css": ".ds-bench { display: inline-block; background: var(--bezel, #1C1F24); padding: 24px; font-family: \"Saira Semi Condensed\", sans-serif; color: var(--text, #D7DBE0); font-variant-numeric: tabular-nums; } .ds-half { zoom: .5; padding: 48px 72px; } .ds-wordmark { margin: 0; font-family: \"Saira Semi Condensed\", sans-serif; font-weight: 800; color: var(--ch1, #5BFF3A); letter-spacing: -0.02em; line-height: .9; white-space: nowrap; } .ds-wordmark { font-size: 136px; } .ds-tagline { margin: 24px 0 0 4px; font-size: 40px; font-weight: 500; line-height: 1.22; }"
     },
     {
-      "name": "Chip: CH1",
-      "kind": "chip",
-      "refersTo": "chip-ch1",
-      "description": "The user's channel readout. Only on the card, first in the row.",
-      "html": "<div class=\"ds-bench\"><span class=\"ds-chip ds-chip-ch1\">CH1 you</span></div>",
-      "css": ".ds-bench { display: inline-block; background: var(--bezel, #1C1F24); padding: 24px; font-family: \"Saira Semi Condensed\", sans-serif; color: var(--text, #D7DBE0); font-variant-numeric: tabular-nums; } .ds-chip { display: inline-block; border: 2px solid var(--rule, #3A3F47); border-radius: 8px; padding: 6px 16px 7px; font-family: \"Saira Semi Condensed\", sans-serif; font-size: 24px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; font-variant-numeric: tabular-nums; } .ds-chip-ch1 { border-color: var(--ch1, #5BFF3A); color: var(--ch1, #5BFF3A); }"
+      "name": "Front-panel keys",
+      "kind": "key",
+      "refersTo": "key",
+      "description": "The menu bar menu's controls as instrument keys: Mute, Stop, Continue, End. Only on the card, under the tagline.",
+      "html": "<div class=\"ds-bench\"><div class=\"ds-keys\"><span class=\"ds-key\">Mute</span><span class=\"ds-key\">Stop</span><span class=\"ds-key\">Continue</span><span class=\"ds-key\">End</span></div></div>",
+      "css": ".ds-bench { display: inline-block; background: var(--bezel, #1C1F24); padding: 24px; font-family: \"Saira Semi Condensed\", sans-serif; color: var(--text, #D7DBE0); font-variant-numeric: tabular-nums; } .ds-keys { display: flex; gap: 14px; } .ds-key { display: inline-block; border: 2px solid var(--rule, #3A3F47); background: var(--edge, #2A2E35); border-radius: 8px; padding: 6px 18px 7px; font-family: \"Saira Semi Condensed\", sans-serif; font-size: 24px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text, #D7DBE0); white-space: nowrap; }"
     },
     {
-      "name": "Chip: CH2",
-      "kind": "chip",
-      "refersTo": "chip-ch2",
-      "description": "Copilot's channel readout: CH2 Deep Phosphor border, CH2 Readout text for legibility.",
-      "html": "<div class=\"ds-bench\"><span class=\"ds-chip ds-chip-ch2\">CH2 Copilot</span></div>",
-      "css": ".ds-bench { display: inline-block; background: var(--bezel, #1C1F24); padding: 24px; font-family: \"Saira Semi Condensed\", sans-serif; color: var(--text, #D7DBE0); font-variant-numeric: tabular-nums; } .ds-chip { display: inline-block; border: 2px solid var(--rule, #3A3F47); border-radius: 8px; padding: 6px 16px 7px; font-family: \"Saira Semi Condensed\", sans-serif; font-size: 24px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; font-variant-numeric: tabular-nums; } .ds-chip-ch2 { border-color: var(--ch2, #2E9E3A); color: var(--ch2-text, #7FD68A); }"
-    },
-    {
-      "name": "Chip: TRIG",
-      "kind": "chip",
-      "refersTo": "chip-trig",
-      "description": "The trigger state. One of only two places Trigger Amber appears.",
-      "html": "<div class=\"ds-bench\"><span class=\"ds-chip ds-chip-trig\">Trig locked</span></div>",
-      "css": ".ds-bench { display: inline-block; background: var(--bezel, #1C1F24); padding: 24px; font-family: \"Saira Semi Condensed\", sans-serif; color: var(--text, #D7DBE0); font-variant-numeric: tabular-nums; } .ds-chip { display: inline-block; border: 2px solid var(--rule, #3A3F47); border-radius: 8px; padding: 6px 16px 7px; font-family: \"Saira Semi Condensed\", sans-serif; font-size: 24px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; font-variant-numeric: tabular-nums; } .ds-chip-trig { border-color: var(--trigger, #FFB000); color: var(--trigger, #FFB000); }"
+      "name": "Channel readout",
+      "kind": "readout",
+      "refersTo": "readout-ch1",
+      "description": "The legend for the two traces on the scope screen's bottom row: CH1 you in CH1 Phosphor, CH2 Copilot in CH2 Readout.",
+      "html": "<div class=\"ds-bench\" style=\"background: var(--screen, #101317)\"><div class=\"ds-readout\"><span class=\"ds-readout-ch1\">CH1 you</span><span class=\"ds-readout-ch2\">CH2 Copilot</span></div></div>",
+      "css": ".ds-bench { display: inline-block; background: var(--bezel, #1C1F24); padding: 24px; font-family: \"Saira Semi Condensed\", sans-serif; color: var(--text, #D7DBE0); font-variant-numeric: tabular-nums; } .ds-readout { display: flex; justify-content: space-between; gap: 48px; font-family: \"Saira Semi Condensed\", sans-serif; font-size: 24px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; } .ds-readout-ch1 { color: var(--ch1, #5BFF3A); } .ds-readout-ch2 { color: var(--ch2-text, #7FD68A); }"
     },
     {
       "name": "Scope screen",
       "kind": "custom",
       "refersTo": "scope-screen",
-      "description": "The signature component: ten-division graticule, CH2 under CH1, amber trigger markers. SVG copied from assets/brand/src/social-preview.html.",
+      "description": "The signature component: ten-division graticule, CH2 under CH1, amber trigger markers, and the channel readout on its bottom row. SVG copied from assets/brand/src/social-preview.html.",
       "html": "<div class=\"ds-bench\"><div class=\"ds-screen\" aria-label=\"Two traces locked on one oscilloscope screen\"><svg viewBox=\"0 0 512 404\">\n      <g transform=\"translate(56 34)\">\n        <g stroke=\"#8A8F98\" stroke-width=\"1\" stroke-opacity=\".26\">\n          <path d=\"M0 0V320M40 0V320M80 0V320M120 0V320M160 0V320M240 0V320M280 0V320M320 0V320M360 0V320M400 0V320\"/>\n          <path d=\"M0 0H400M0 40H400M0 80H400M0 120H400M0 200H400M0 240H400M0 280H400M0 320H400\"/>\n        </g>\n        <g stroke=\"#8A8F98\" stroke-width=\"1.2\" stroke-opacity=\".6\">\n          <path d=\"M200 0V320M0 160H400\"/>\n          <path d=\"M8 156v8M16 156v8M24 156v8M32 156v8M48 156v8M56 156v8M64 156v8M72 156v8M88 156v8M96 156v8M104 156v8M112 156v8M128 156v8M136 156v8M144 156v8M152 156v8M168 156v8M176 156v8M184 156v8M192 156v8M208 156v8M216 156v8M224 156v8M232 156v8M248 156v8M256 156v8M264 156v8M272 156v8M288 156v8M296 156v8M304 156v8M312 156v8M328 156v8M336 156v8M344 156v8M352 156v8M368 156v8M376 156v8M384 156v8M392 156v8\"/>\n          <path d=\"M196 8h8M196 16h8M196 24h8M196 32h8M196 48h8M196 56h8M196 64h8M196 72h8M196 88h8M196 96h8M196 104h8M196 112h8M196 128h8M196 136h8M196 144h8M196 152h8M196 168h8M196 176h8M196 184h8M196 192h8M196 208h8M196 216h8M196 224h8M196 232h8M196 248h8M196 256h8M196 264h8M196 272h8M196 288h8M196 296h8M196 304h8M196 312h8\"/>\n        </g>\n        <path d=\"M0 160C33 295 67 295 100 160S167 25 200 160 267 295 300 160 367 25 400 160\" fill=\"none\" stroke=\"#2E9E3A\" stroke-width=\"3\" stroke-linecap=\"round\"/>\n        <path d=\"M0 160C33 25 67 25 100 160S167 295 200 160 267 25 300 160 367 295 400 160\" fill=\"none\" stroke=\"#5BFF3A\" stroke-width=\"3.6\" stroke-linecap=\"round\"/>\n        <path d=\"M193 -14h14l-7 10z\" fill=\"#FFB000\"/>\n        <path d=\"M-16 153v14l10-7z\" fill=\"#FFB000\"/>\n        <g fill=\"#8A8F98\" font-family=\"Saira Semi Condensed\" font-weight=\"500\" font-size=\"15\" text-anchor=\"middle\">\n          <text x=\"0\" y=\"348\">0</text><text x=\"40\" y=\"348\">1</text><text x=\"80\" y=\"348\">2</text><text x=\"120\" y=\"348\">3</text><text x=\"160\" y=\"348\">4</text><text x=\"200\" y=\"348\">5</text><text x=\"240\" y=\"348\">6</text><text x=\"280\" y=\"348\">7</text><text x=\"320\" y=\"348\">8</text><text x=\"360\" y=\"348\">9</text><text x=\"400\" y=\"348\">10</text>\n        </g>\n        <g fill=\"#8A8F98\" font-family=\"Saira Semi Condensed\" font-weight=\"500\" font-size=\"15\" text-anchor=\"end\">\n          <text x=\"-22\" y=\"5\">+</text><text x=\"-22\" y=\"325\">−</text>\n        </g>\n      </g>\n    </svg></div></div>",
       "css": ".ds-bench { display: inline-block; background: var(--bezel, #1C1F24); padding: 24px; font-family: \"Saira Semi Condensed\", sans-serif; color: var(--text, #D7DBE0); font-variant-numeric: tabular-nums; } .ds-screen { position: relative; width: 512px; height: 404px; border-radius: 18px; background: var(--screen, #101317); border: 2px solid var(--edge, #2A2E35); } .ds-screen svg { position: absolute; inset: 0; width: 100%; height: 100%; }"
     },
@@ -271,8 +263,8 @@
       "name": "README header",
       "kind": "card",
       "refersTo": "readme-header",
-      "description": "Bezel banner (28 px corners) with the mark, the 150 px wordmark and the one-line 46 px tagline. No chips. Shown at half size.",
-      "html": "<div class=\"ds-header\"><div class=\"ds-face ds-face-header\"></div><svg class=\"ds-header-mark\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" aria-hidden=\"true\">\n  <rect x=\"2\" y=\"2\" width=\"60\" height=\"60\" rx=\"14\" fill=\"#1C1F24\"/>\n  <rect x=\"7\" y=\"7\" width=\"50\" height=\"50\" rx=\"9\" fill=\"#101317\"/>\n  <g stroke=\"#8A8F98\" stroke-width=\"1\">\n    <path d=\"M19.5 9v46M44.5 9v46M9 19.5h46M9 44.5h46\" stroke-opacity=\".3\"/>\n    <path d=\"M32 9v46M9 32h46\" stroke-opacity=\".55\"/>\n  </g>\n  <path d=\"M10 32C15 50 20 50 25 32S35 14 40 32 50 50 55 32\" fill=\"none\" stroke=\"#2E9E3A\" stroke-width=\"3.2\" stroke-linecap=\"round\"/>\n  <path d=\"M10 32C15 14 20 14 25 32S35 50 40 32 50 14 55 32\" fill=\"none\" stroke=\"#5BFF3A\" stroke-width=\"3.6\" stroke-linecap=\"round\"/>\n  <path d=\"M7 27.5 12 32 7 36.5Z\" fill=\"#FFB000\"/>\n</svg><h1 class=\"ds-wordmark ds-header-wordmark\">talk-pilot</h1><p class=\"ds-header-tagline\">Talk to GitHub Copilot CLI. Hear it answer.</p></div>",
+      "description": "Bezel banner (28 px corners) with the mark, the 150 px wordmark and the one-line 46 px tagline. No keys or readout. Shown at half size.",
+      "html": "<div class=\"ds-header\"><div class=\"ds-face ds-face-header\"></div><svg class=\"ds-header-mark\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" aria-hidden=\"true\">\n  <rect x=\"2\" y=\"2\" width=\"60\" height=\"60\" rx=\"14\" fill=\"#1C1F24\"/>\n  <rect x=\"7\" y=\"7\" width=\"50\" height=\"50\" rx=\"9\" fill=\"#101317\"/>\n  <g stroke=\"#8A8F98\" stroke-width=\"1\">\n    <path d=\"M19.5 9v46M44.5 9v46M9 19.5h46M9 44.5h46\" stroke-opacity=\".3\"/>\n    <path d=\"M32 9v46M9 32h46\" stroke-opacity=\".55\"/>\n  </g>\n  <path d=\"M10 32C15 50 20 50 25 32S35 14 40 32 50 50 55 32\" fill=\"none\" stroke=\"#2E9E3A\" stroke-width=\"3.2\" stroke-linecap=\"round\"/>\n  <path d=\"M10 32C15 14 20 14 25 32S35 50 40 32 50 14 55 32\" fill=\"none\" stroke=\"#5BFF3A\" stroke-width=\"3.6\" stroke-linecap=\"round\"/>\n  <path d=\"M7 27.5 12 32 7 36.5Z\" fill=\"#FFB000\"/>\n</svg><h1 class=\"ds-wordmark ds-header-wordmark\">talk-pilot</h1><p class=\"ds-header-tagline\">Stop reading the stream. Start talking.</p></div>",
       "css": ".ds-header { zoom: .5; position: relative; width: 1280px; height: 320px; border-radius: 28px; background: var(--bezel, #1C1F24); font-family: \"Saira Semi Condensed\", sans-serif; color: var(--text, #D7DBE0); } .ds-face { position: absolute; border: 2px solid var(--edge, #2A2E35); } .ds-face-header { inset: 12px; border-radius: 20px; } .ds-header-mark { position: absolute; left: 56px; top: 56px; width: 208px; height: 208px; } .ds-wordmark { margin: 0; font-family: \"Saira Semi Condensed\", sans-serif; font-weight: 800; color: var(--ch1, #5BFF3A); letter-spacing: -0.02em; line-height: .9; white-space: nowrap; } .ds-header-wordmark { position: absolute; left: 304px; top: 58px; font-size: 150px; } .ds-header-tagline { position: absolute; left: 310px; top: 210px; margin: 0; font-size: 46px; font-weight: 500; line-height: 1.15; white-space: nowrap; }"
     },
     {
@@ -280,24 +272,24 @@
       "kind": "card",
       "refersTo": "social-card",
       "description": "The 1280 x 640 card uploaded at GitHub repo Settings > General > Social preview. Shown at half size.",
-      "html": "<div class=\"ds-card\"><div class=\"ds-face ds-face-card\"></div><h1 class=\"ds-wordmark ds-card-wordmark\">talk-pilot</h1><p class=\"ds-card-tagline\">Talk to GitHub Copilot CLI.<br>Hear it answer.</p><div class=\"ds-card-chips\"><span class=\"ds-chip ds-chip-ch1\">CH1 you</span><span class=\"ds-chip ds-chip-ch2\">CH2 Copilot</span><span class=\"ds-chip ds-chip-trig\">Trig locked</span></div><div class=\"ds-screen ds-card-screen\"><svg viewBox=\"0 0 512 404\">\n      <g transform=\"translate(56 34)\">\n        <g stroke=\"#8A8F98\" stroke-width=\"1\" stroke-opacity=\".26\">\n          <path d=\"M0 0V320M40 0V320M80 0V320M120 0V320M160 0V320M240 0V320M280 0V320M320 0V320M360 0V320M400 0V320\"/>\n          <path d=\"M0 0H400M0 40H400M0 80H400M0 120H400M0 200H400M0 240H400M0 280H400M0 320H400\"/>\n        </g>\n        <g stroke=\"#8A8F98\" stroke-width=\"1.2\" stroke-opacity=\".6\">\n          <path d=\"M200 0V320M0 160H400\"/>\n          <path d=\"M8 156v8M16 156v8M24 156v8M32 156v8M48 156v8M56 156v8M64 156v8M72 156v8M88 156v8M96 156v8M104 156v8M112 156v8M128 156v8M136 156v8M144 156v8M152 156v8M168 156v8M176 156v8M184 156v8M192 156v8M208 156v8M216 156v8M224 156v8M232 156v8M248 156v8M256 156v8M264 156v8M272 156v8M288 156v8M296 156v8M304 156v8M312 156v8M328 156v8M336 156v8M344 156v8M352 156v8M368 156v8M376 156v8M384 156v8M392 156v8\"/>\n          <path d=\"M196 8h8M196 16h8M196 24h8M196 32h8M196 48h8M196 56h8M196 64h8M196 72h8M196 88h8M196 96h8M196 104h8M196 112h8M196 128h8M196 136h8M196 144h8M196 152h8M196 168h8M196 176h8M196 184h8M196 192h8M196 208h8M196 216h8M196 224h8M196 232h8M196 248h8M196 256h8M196 264h8M196 272h8M196 288h8M196 296h8M196 304h8M196 312h8\"/>\n        </g>\n        <path d=\"M0 160C33 295 67 295 100 160S167 25 200 160 267 295 300 160 367 25 400 160\" fill=\"none\" stroke=\"#2E9E3A\" stroke-width=\"3\" stroke-linecap=\"round\"/>\n        <path d=\"M0 160C33 25 67 25 100 160S167 295 200 160 267 25 300 160 367 295 400 160\" fill=\"none\" stroke=\"#5BFF3A\" stroke-width=\"3.6\" stroke-linecap=\"round\"/>\n        <path d=\"M193 -14h14l-7 10z\" fill=\"#FFB000\"/>\n        <path d=\"M-16 153v14l10-7z\" fill=\"#FFB000\"/>\n        <g fill=\"#8A8F98\" font-family=\"Saira Semi Condensed\" font-weight=\"500\" font-size=\"15\" text-anchor=\"middle\">\n          <text x=\"0\" y=\"348\">0</text><text x=\"40\" y=\"348\">1</text><text x=\"80\" y=\"348\">2</text><text x=\"120\" y=\"348\">3</text><text x=\"160\" y=\"348\">4</text><text x=\"200\" y=\"348\">5</text><text x=\"240\" y=\"348\">6</text><text x=\"280\" y=\"348\">7</text><text x=\"320\" y=\"348\">8</text><text x=\"360\" y=\"348\">9</text><text x=\"400\" y=\"348\">10</text>\n        </g>\n        <g fill=\"#8A8F98\" font-family=\"Saira Semi Condensed\" font-weight=\"500\" font-size=\"15\" text-anchor=\"end\">\n          <text x=\"-22\" y=\"5\">+</text><text x=\"-22\" y=\"325\">−</text>\n        </g>\n      </g>\n    </svg></div><div class=\"ds-rule ds-card-rule\"></div><p class=\"ds-caption ds-card-caption\">github.com/macromania/talk-pilot</p></div>",
-      "css": ".ds-card { zoom: .5; position: relative; width: 1280px; height: 640px; background: var(--bezel, #1C1F24); font-family: \"Saira Semi Condensed\", sans-serif; color: var(--text, #D7DBE0); font-variant-numeric: tabular-nums; } .ds-face { position: absolute; border: 2px solid var(--edge, #2A2E35); } .ds-face-card { inset: 18px; border-radius: 22px; } .ds-wordmark { margin: 0; font-family: \"Saira Semi Condensed\", sans-serif; font-weight: 800; color: var(--ch1, #5BFF3A); letter-spacing: -0.02em; line-height: .9; white-space: nowrap; } .ds-card-wordmark { position: absolute; left: 72px; top: 118px; font-size: 136px; } .ds-card-tagline { position: absolute; left: 76px; top: 270px; margin: 0; font-size: 40px; font-weight: 500; line-height: 1.22; } .ds-card-chips { position: absolute; left: 76px; top: 410px; display: flex; gap: 14px; } .ds-chip { display: inline-block; border: 2px solid var(--rule, #3A3F47); border-radius: 8px; padding: 6px 16px 7px; font-family: \"Saira Semi Condensed\", sans-serif; font-size: 24px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; font-variant-numeric: tabular-nums; } .ds-chip-ch1 { border-color: var(--ch1, #5BFF3A); color: var(--ch1, #5BFF3A); } .ds-chip-ch2 { border-color: var(--ch2, #2E9E3A); color: var(--ch2-text, #7FD68A); } .ds-chip-trig { border-color: var(--trigger, #FFB000); color: var(--trigger, #FFB000); } .ds-screen { position: relative; width: 512px; height: 404px; border-radius: 18px; background: var(--screen, #101317); border: 2px solid var(--edge, #2A2E35); } .ds-screen svg { position: absolute; inset: 0; width: 100%; height: 100%; } .ds-card-screen { position: absolute; left: 700px; top: 58px; } .ds-card-rule { position: absolute; left: 72px; right: 72px; top: 538px; border-top: 2px solid var(--rule, #3A3F47); } .ds-card-caption { position: absolute; left: 72px; top: 550px; margin: 0; font-size: 36px; font-weight: 600; letter-spacing: .01em; white-space: nowrap; }"
+      "html": "<div class=\"ds-card\"><div class=\"ds-face ds-face-card\"></div><h1 class=\"ds-wordmark ds-card-wordmark\">talk-pilot</h1><p class=\"ds-card-tagline\">Stop reading the stream.<br>Start talking to Copilot CLI.</p><div class=\"ds-keys ds-card-keys\"><span class=\"ds-key\">Mute</span><span class=\"ds-key\">Stop</span><span class=\"ds-key\">Continue</span><span class=\"ds-key\">End</span></div><div class=\"ds-screen ds-card-screen\"><svg viewBox=\"0 0 512 404\">\n      <g transform=\"translate(56 34)\">\n        <g stroke=\"#8A8F98\" stroke-width=\"1\" stroke-opacity=\".26\">\n          <path d=\"M0 0V320M40 0V320M80 0V320M120 0V320M160 0V320M240 0V320M280 0V320M320 0V320M360 0V320M400 0V320\"/>\n          <path d=\"M0 0H400M0 40H400M0 80H400M0 120H400M0 200H400M0 240H400M0 280H400M0 320H400\"/>\n        </g>\n        <g stroke=\"#8A8F98\" stroke-width=\"1.2\" stroke-opacity=\".6\">\n          <path d=\"M200 0V320M0 160H400\"/>\n          <path d=\"M8 156v8M16 156v8M24 156v8M32 156v8M48 156v8M56 156v8M64 156v8M72 156v8M88 156v8M96 156v8M104 156v8M112 156v8M128 156v8M136 156v8M144 156v8M152 156v8M168 156v8M176 156v8M184 156v8M192 156v8M208 156v8M216 156v8M224 156v8M232 156v8M248 156v8M256 156v8M264 156v8M272 156v8M288 156v8M296 156v8M304 156v8M312 156v8M328 156v8M336 156v8M344 156v8M352 156v8M368 156v8M376 156v8M384 156v8M392 156v8\"/>\n          <path d=\"M196 8h8M196 16h8M196 24h8M196 32h8M196 48h8M196 56h8M196 64h8M196 72h8M196 88h8M196 96h8M196 104h8M196 112h8M196 128h8M196 136h8M196 144h8M196 152h8M196 168h8M196 176h8M196 184h8M196 192h8M196 208h8M196 216h8M196 224h8M196 232h8M196 248h8M196 256h8M196 264h8M196 272h8M196 288h8M196 296h8M196 304h8M196 312h8\"/>\n        </g>\n        <path d=\"M0 160C33 295 67 295 100 160S167 25 200 160 267 295 300 160 367 25 400 160\" fill=\"none\" stroke=\"#2E9E3A\" stroke-width=\"3\" stroke-linecap=\"round\"/>\n        <path d=\"M0 160C33 25 67 25 100 160S167 295 200 160 267 25 300 160 367 295 400 160\" fill=\"none\" stroke=\"#5BFF3A\" stroke-width=\"3.6\" stroke-linecap=\"round\"/>\n        <path d=\"M193 -14h14l-7 10z\" fill=\"#FFB000\"/>\n        <path d=\"M-16 153v14l10-7z\" fill=\"#FFB000\"/>\n        <g fill=\"#8A8F98\" font-family=\"Saira Semi Condensed\" font-weight=\"500\" font-size=\"15\" text-anchor=\"end\">\n          <text x=\"-22\" y=\"5\">+</text><text x=\"-22\" y=\"325\">−</text>\n        </g>\n      </g>\n    </svg><div class=\"ds-readout ds-card-readout\"><span class=\"ds-readout-ch1\">CH1 you</span><span class=\"ds-readout-ch2\">CH2 Copilot</span></div></div><div class=\"ds-rule ds-card-rule\"></div><p class=\"ds-caption ds-card-caption\">github.com/macromania/talk-pilot</p></div>",
+      "css": ".ds-card { zoom: .5; position: relative; width: 1280px; height: 640px; background: var(--bezel, #1C1F24); font-family: \"Saira Semi Condensed\", sans-serif; color: var(--text, #D7DBE0); font-variant-numeric: tabular-nums; } .ds-face { position: absolute; border: 2px solid var(--edge, #2A2E35); } .ds-face-card { inset: 18px; border-radius: 22px; } .ds-wordmark { margin: 0; font-family: \"Saira Semi Condensed\", sans-serif; font-weight: 800; color: var(--ch1, #5BFF3A); letter-spacing: -0.02em; line-height: .9; white-space: nowrap; } .ds-card-wordmark { position: absolute; left: 72px; top: 118px; font-size: 136px; } .ds-card-tagline { position: absolute; left: 76px; top: 270px; margin: 0; font-size: 40px; font-weight: 500; line-height: 1.22; } .ds-keys { display: flex; gap: 14px; } .ds-key { display: inline-block; border: 2px solid var(--rule, #3A3F47); background: var(--edge, #2A2E35); border-radius: 8px; padding: 6px 18px 7px; font-family: \"Saira Semi Condensed\", sans-serif; font-size: 24px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text, #D7DBE0); white-space: nowrap; } .ds-card-keys { position: absolute; left: 76px; top: 410px; } .ds-readout { display: flex; justify-content: space-between; gap: 48px; font-family: \"Saira Semi Condensed\", sans-serif; font-size: 24px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; } .ds-readout-ch1 { color: var(--ch1, #5BFF3A); } .ds-readout-ch2 { color: var(--ch2-text, #7FD68A); } .ds-card-readout { position: absolute; left: 56px; right: 56px; top: 360px; } .ds-screen { position: relative; width: 512px; height: 404px; border-radius: 18px; background: var(--screen, #101317); border: 2px solid var(--edge, #2A2E35); } .ds-screen svg { position: absolute; inset: 0; width: 100%; height: 100%; } .ds-card-screen { position: absolute; left: 700px; top: 58px; } .ds-card-rule { position: absolute; left: 72px; right: 72px; top: 538px; border-top: 2px solid var(--rule, #3A3F47); } .ds-card-caption { position: absolute; left: 72px; top: 550px; margin: 0; font-size: 36px; font-weight: 600; letter-spacing: .01em; white-space: nowrap; }"
     }
   ],
   "narrative": {
     "northStar": "The Signal Bench",
-    "overview": "talk-pilot looks like one oscilloscope on a bench: a dark instrument housing, a recessed screen with an etched graticule, and two traces locked on the same timebase. CH1, the bright phosphor trace, is you. CH2, the deeper green trace, is Copilot. Both run at once and cross on the center line, which is the product's claim drawn as a picture: it listens while it speaks. An amber trigger marker says the two are locked.\n\nThe system is a small brand kit, not an app: one mark, one README header and one social preview card, each built as HTML or SVG and rendered to PNG. Everything is dark, flat and outlined with 2 px strokes. The lowercase wordmark in phosphor green is the loudest element on every surface, the mark or the scope screen carries the picture, and all text is one semi-condensed typeface in three weights. Every size is chosen for the smallest place the asset is shown: a 16 px browser tab, a 40 px avatar, a phone feed about 340 px wide.\n\nThe world rejects the voice-tool default of a speech bubble or a lone sound wave on a gradient tile, and it carries no GitHub, Copilot, Microsoft or OpenAI mark.",
+    "overview": "talk-pilot looks like one oscilloscope on a bench: a dark instrument housing, a recessed screen with an etched graticule, and two traces locked on the same timebase. CH1, the bright phosphor trace, is you. CH2, the deeper green trace, is Copilot. Both run at once and cross on the center line, which is the product's claim drawn as a picture: it listens while it speaks. An amber trigger marker says the two are locked.\n\nThe system is a small brand kit, not an app: one mark, one README header and one social preview card, each built as HTML or SVG and rendered to PNG. The card's front panel carries the same controls as the product's menu bar menu, so the picture and the product agree. Everything is dark, flat and outlined with 2 px strokes. The lowercase wordmark in phosphor green is the loudest element on every surface, the mark or the scope screen carries the picture, and all text is one semi-condensed typeface in three weights. Every size is chosen for the smallest place the asset is shown: a 16 px browser tab, a 40 px avatar, a phone feed about 340 px wide.\n\nThe world rejects the voice-tool default of a speech bubble or a lone sound wave on a gradient tile, and it carries no GitHub, Copilot, Microsoft or OpenAI mark.",
     "keyCharacteristics": [
       "Two channels on one screen: CH1 (you) and CH2 (Copilot) are always drawn together, locked.",
       "A dark instrument housing; depth comes from a recessed screen, not from shadows.",
       "One typeface, Saira Semi Condensed, self-hosted in weights 500, 600 and 800.",
-      "Amber appears only as the trigger marker and the \"locked\" state.",
+      "Amber appears only as the trigger markers.",
       "Sized for the smallest display: 16 px tab icon, 40 px avatar, about 340 px of phone width."
     ],
     "rules": [
       {
         "name": "The Amber Lock Rule",
-        "body": "Trigger Amber marks the trigger and the \"locked\" state and nothing else: not links, not highlights, not warnings.",
+        "body": "Trigger Amber marks the trigger and nothing else: not links, not highlights, not warnings, not keys.",
         "section": "colors"
       },
       {
@@ -312,7 +304,7 @@
       },
       {
         "name": "The Smallest Screen Rule",
-        "body": "Size text for the smallest place it is shown. In a 340 px phone feed the card scales to about 27%, so information on the card is never smaller than the 24 px chips (about 6 px on the phone) and the URL caption is 36 px. The README header scales about the same in a 342 px phone column, so its tagline is 46 px and it has no chips.",
+        "body": "Size text for the smallest place it is shown. In a 340 px phone feed the card scales to about 27%, so information on the card is never smaller than the 24 px keys and readout (about 6 px on the phone) and the URL caption is 36 px. The README header scales about the same in a 342 px phone column, so its tagline is 46 px and it has no keys or readout.",
         "section": "typography"
       },
       {
@@ -322,12 +314,12 @@
       },
       {
         "name": "The Two-Pixel Rule",
-        "body": "Every outline (face, screen, chip and caption rule) is a 2 px solid stroke.",
+        "body": "Every outline (face, screen, key and caption rule) is a 2 px solid stroke.",
         "section": "shapes"
       },
       {
-        "name": "The Readout Rule",
-        "body": "A chip names a channel or the trigger state, nothing else. It is never a feature tag, a badge or a label above a heading.",
+        "name": "The Front Panel Rule",
+        "body": "A key names a control the product really has, in the menu's words. It is never a feature tag, a badge or a label above a heading.",
         "section": "components"
       },
       {
@@ -346,9 +338,10 @@
       "Do use `assets/brand/mark.svg` at every size."
     ],
     "donts": [
-      "Don't use Trigger Amber (#FFB000) for anything except the trigger marker and the \"locked\" state.",
+      "Don't use Trigger Amber (#FFB000) for anything except the trigger markers.",
       "Don't use or imitate the GitHub, Copilot, Microsoft or OpenAI marks. The product names may appear as words, as in the tagline.",
-      "Don't put information on the card in text smaller than 24 px, and don't add chips or other small text to the README header.",
+      "Don't put information on the card in text smaller than 24 px, and don't add keys or other small text to the README header.",
+      "Don't add a key for a control the product doesn't have.",
       "Don't replace the two traces with a speech bubble or a single sound wave on a gradient tile.",
       "Don't add drop shadows, glows or gradient fills; depth is the recessed screen and its 2 px edge.",
       "Don't set Copilot's channel text in CH2 Deep Phosphor (#2E9E3A).",

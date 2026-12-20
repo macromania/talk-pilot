@@ -1,4 +1,4 @@
-<h1 align="center"><img src="assets/brand/readme-header.png" alt="talk-pilot: talk to GitHub Copilot CLI and hear it answer" width="100%"></h1>
+<h1 align="center"><img src="assets/brand/readme-header.png" alt="talk-pilot: stop reading the stream, start talking to GitHub Copilot CLI" width="100%"></h1>
 
 Talk to GitHub Copilot CLI instead of typing, and listen to its replies instead of reading them.
 

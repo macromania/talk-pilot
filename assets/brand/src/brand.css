@@ -21,9 +21,10 @@ body { font-family: "Saira Semi Condensed", sans-serif; color: var(--text); font
 
 .wordmark { font-weight: 800; color: var(--ch1); letter-spacing: -0.02em; line-height: .9; white-space: nowrap; }
 
-.chips { display: flex; gap: 14px; }
-.chip { border: 2px solid var(--rule); border-radius: 8px; padding: 6px 16px 7px; font-weight: 600; letter-spacing: .08em;
-        text-transform: uppercase; white-space: nowrap; }
-.chip.ch1 { border-color: var(--ch1); color: var(--ch1); }
-.chip.ch2 { border-color: var(--ch2); color: var(--ch2-text); }
-.chip.trig { border-color: var(--trigger); color: var(--trigger); }
+.keys { display: flex; gap: 14px; }
+.key { border: 2px solid var(--rule); background: var(--edge); border-radius: 8px; padding: 6px 18px 7px; font-weight: 600;
+       letter-spacing: .08em; text-transform: uppercase; color: var(--text); white-space: nowrap; }
+
+.readout { display: flex; justify-content: space-between; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+.readout .ch1 { color: var(--ch1); }
+.readout .ch2 { color: var(--ch2-text); }
