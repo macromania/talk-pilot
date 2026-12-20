@@ -110,7 +110,8 @@ final class Playback {
             let scheduledGeneration = self.generation
             if self.pending == 0 { emit(["event": "playback_start"]) }
             self.pending += 1
-            self.player.scheduleBuffer(buffer) {
+            // .dataPlayedBack fires after the audio is heard; the default fires when the data is consumed.
+            self.player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { _ in
                 self.queue.async {
                     guard scheduledGeneration == self.generation, self.pending > 0 else { return }
                     self.pending -= 1
