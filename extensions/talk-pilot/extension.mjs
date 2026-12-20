@@ -12,8 +12,11 @@ let controller;
 
 // Start and stop return right away; progress and errors appear in the timeline.
 const handlers = {
-    talk: () => {
-        controller.start();
+    talk: ({ args = "" }) => {
+        const [sub = "", ...rest] = args.trim().split(/\s+/);
+        if (!sub) controller.start();
+        else if (sub === "voice") controller.chooseVoice(rest.join(" "));
+        else session.log(`talk-pilot: unknown option "${sub}". Use /talk, /talk voice, or /talk voice <name>.`, { level: "warning" });
     },
     shush: () => {
         controller.stop("voice stopped");

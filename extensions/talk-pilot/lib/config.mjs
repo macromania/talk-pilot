@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 export const DEFAULTS = Object.freeze({
     endpoint: "",
@@ -94,4 +94,18 @@ export function debugLogPath(config) {
 export function liveSessionsUrl(endpoint) {
     const host = new URL(endpoint).host;
     return `wss://${host}/openai/v1/live/sessions`;
+}
+
+/** Merges settings into the config file, keeping everything else in it. */
+export function saveConfig(path, patch) {
+    let current = {};
+    try {
+        current = JSON.parse(readFileSync(path, "utf8"));
+    } catch (error) {
+        if (error.code !== "ENOENT") throw new Error(`Could not read ${path}: ${error.message}`);
+    }
+    mkdirSync(dirname(path), { recursive: true });
+    const temp = `${path}.${process.pid}.tmp`;
+    writeFileSync(temp, `${JSON.stringify(mergeConfig(current, patch), null, 2)}\n`);
+    renameSync(temp, path);
 }

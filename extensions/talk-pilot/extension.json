@@ -4,7 +4,7 @@
   "commands": [
     {
       "name": "talk",
-      "description": "Start a voice conversation with Copilot (GPT-Live on Azure). Stop it with /shush."
+      "description": "Start a voice conversation with Copilot (GPT-Live on Azure). /talk voice picks a voice and plays a sample; /talk voice <name> sets one directly."
     },
     {
       "name": "shush",

@@ -2,7 +2,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { FfmpegAudio, NativeAudio } from "./audio.mjs";
 import { getAzureToken } from "./azure-token.mjs";
-import { debugLogPath, liveSessionsUrl, loadConfig } from "./config.mjs";
+import { debugLogPath, liveSessionsUrl, loadConfig, saveConfig } from "./config.mjs";
 import { buildInstructions, greetingInput, readAloudInstruction } from "./instructions.mjs";
 import { isContinueIntent, isShushIntent, isStopIntent, toComposerLine } from "./intent.mjs";
 import { LiveClient } from "./live-client.mjs";
@@ -10,6 +10,7 @@ import { ensureNativeHelper } from "./native-build.mjs";
 import { ReadoutChunker, speakableText, splitSentences, unspokenSentences } from "./readout.mjs";
 import { currentRexBlock, typeIntoPane } from "./rex.mjs";
 import { TranscriptTracker } from "./turns.mjs";
+import { VOICES, findVoice, voiceLabel, voiceSample } from "./voices.mjs";
 
 const MIC_BATCH_BYTES = 2400;
 const PUMP_INTERVAL_MS = 150;
@@ -24,6 +25,8 @@ const DEFAULT_TIMING = Object.freeze({
     spokenIdleMs: 500,
     // No speech this long after sending a piece means GPT-Live skipped it.
     retryAfterMs: 4000,
+    // A voice sample stops after this long even if playback never goes quiet.
+    previewMaxMs: 15_000,
 });
 
 /** GPT-Live session settings. Azure validates the session strictly, so optional fields are sent only when set. */
@@ -80,6 +83,7 @@ export class TalkController {
         this.currentDelegation = null;
         this.lastDelivered = null;
         this.lastDeliveredAt = 0;
+        this.mode = "talk";
         this.playbackActive = false;
         this.userSpeaking = false;
         this.userStoppedAt = 0;
@@ -110,8 +114,13 @@ export class TalkController {
         }
     }
 
-    async start() {
+    /**
+     * Starts a voice conversation. With `preview`, it only says the greeting and stops, which
+     * is how a newly picked voice is played.
+     */
+    async start({ greeting, preview = false, quiet = false } = {}) {
         if (this.stopping) await this.stopping;
+        if (this.state !== "idle" && this.mode === "preview" && !preview) await this.#teardown();
         if (this.state !== "idle") {
             await this.#log("already listening. Use /shush to stop.");
             return;
@@ -119,12 +128,14 @@ export class TalkController {
         const run = ++this.run;
         const current = () => this.run === run;
         this.state = "starting";
+        this.mode = preview ? "preview" : "talk";
         try {
             const { path, config, problems } = loadConfig(this.env);
             if (problems.length) throw new Error(`fix ${path}: ${problems.join(" ")}`);
+            if (greeting !== undefined) config.greeting = greeting;
             this.config = config;
             this.chunker = new ReadoutChunker({ maxChars: config.readout.maxChunkChars });
-            await this.#log("starting voice (GPT-Live on Azure)…");
+            if (!quiet) await this.#log("starting voice (GPT-Live on Azure)…");
 
             const [{ token }, audio] = await Promise.all([
                 this.deps.getAzureToken({ azCommand: config.azCommand }),
@@ -142,18 +153,72 @@ export class TalkController {
 
             await this.#startAudio(audio, run);
             if (!current()) return;
+            if (preview) {
+                this.state = "running";
+                await this.#waitForSample(run);
+                if (current()) await this.#teardown();
+                return;
+            }
             this.#subscribeToCopilot(run);
             this.pumpTimer = setInterval(() => this.#pump(), PUMP_INTERVAL_MS);
             this.state = "running";
             const how = this.#inputMethod() === "rex" ? "typed into this pane" : "sent to Copilot";
             const echo = audio.echoCancelled ? "" : " No echo cancellation: use headphones.";
-            await this.#log(`listening. Your requests are ${how}. Say "stop" to cancel a turn, "shush" to end.${echo}`);
+            await this.#log(
+                `listening with ${config.voice}. Your requests are ${how}. Say "stop" to cancel a turn, "shush" to end.${echo}`,
+            );
         } catch (error) {
             // A stop during startup already cleaned up; its errors are expected.
             if (!current()) return;
             await this.#log(error.message, "error");
             await this.#teardown();
         }
+    }
+
+    /** Waits until GPT-Live has said the voice sample, then returns. */
+    async #waitForSample(run) {
+        const started = Date.now();
+        while (this.run === run && Date.now() - started < this.timing.previewMaxMs) {
+            const spoken = this.lastAudioAt > 0;
+            const quiet = !this.playbackActive && Date.now() - this.lastAudioAt > this.timing.spokenIdleMs + 400;
+            if (spoken && quiet) return;
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+    }
+
+    /**
+     * Picks a voice by name, or from a picker when no name is given, saves it, and plays a
+     * sample. During a conversation, GPT-Live restarts with the new voice.
+     */
+    async chooseVoice(name = "") {
+        let voice = name.trim() ? findVoice(name) : null;
+        if (name.trim() && !voice) {
+            await this.#log(`unknown voice "${name.trim()}". Voices: ${VOICES.map((v) => v.id).join(", ")}.`, "error");
+            return;
+        }
+        if (!voice) {
+            let picked = null;
+            try {
+                picked = await this.session.ui.select("Pick a voice for talk-pilot. You'll hear a sample.", VOICES.map(voiceLabel));
+            } catch {
+                await this.#log(`run /talk voice <name>. Voices: ${VOICES.map((v) => v.id).join(", ")}.`);
+                return;
+            }
+            if (!picked) return;
+            voice = findVoice(picked);
+        }
+        const { path } = loadConfig(this.env);
+        try {
+            saveConfig(path, { voice: voice.id });
+        } catch (error) {
+            await this.#log(error.message, "error");
+            return;
+        }
+        await this.#log(`voice set to ${voiceLabel(voice)}.`);
+        if (this.stopping) await this.stopping;
+        const talking = this.state !== "idle" && this.mode === "talk";
+        if (this.state !== "idle") await this.#teardown();
+        await this.start({ greeting: voiceSample(voice.id), preview: !talking, quiet: true });
     }
 
     async stop(reason = "stopped") {
@@ -307,7 +372,7 @@ export class TalkController {
             case "session.input_transcript.delta": {
                 this.#debug(`heard: ${JSON.stringify(event.delta)}`);
                 const words = this.tracker.addUser(event);
-                if (!words) break;
+                if (!words || this.mode !== "talk") break;
                 if (isShushIntent(this.tracker.pendingText())) {
                     this.stop("voice stopped");
                     break;
@@ -317,6 +382,7 @@ export class TalkController {
                 break;
             }
             case "session.delegation.created":
+                if (this.mode !== "talk") break;
                 this.#onDelegation(event, run).catch((error) => this.#log(`hand-off failed: ${error.message}`, "error"));
                 break;
             case "session.output_transcript.delta":

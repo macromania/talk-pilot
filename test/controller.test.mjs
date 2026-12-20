@@ -79,10 +79,18 @@ class FakeAudio extends EventEmitter {
 
 function fakeSession() {
     const handlers = new Map();
-    return {
+    const session = {
         logs: [],
         sent: [],
         aborted: 0,
+        picks: [],
+        pick: null,
+        ui: {
+            async select(message, options) {
+                session.picks.push(options);
+                return session.pick ? options.find((option) => option.startsWith(session.pick)) : null;
+            },
+        },
         async log(message) {
             this.logs.push(message);
         },
@@ -100,9 +108,10 @@ function fakeSession() {
             handlers.get(type)?.(event);
         },
     };
+    return session;
 }
 
-async function startedController({ rexBlock = "block:test", timing = {} } = {}) {
+async function startedController({ rexBlock = "block:test", timing = {}, start = true } = {}) {
     const dir = mkdtempSync(join(tmpdir(), "talk-pilot-"));
     const configFile = join(dir, "config.json");
     writeFileSync(configFile, JSON.stringify({ endpoint: "https://res.openai.azure.com/", greeting: "" }));
@@ -121,9 +130,10 @@ async function startedController({ rexBlock = "block:test", timing = {} } = {}) 
         },
         timing,
     });
+    if (!start) return { controller, session, typed, configFile };
     await controller.start();
     assert.equal(controller.state, "running", session.logs.join("\n"));
-    return { controller, session, typed, live: FakeLive.last, audio: FakeAudio.last };
+    return { controller, session, typed, configFile, live: FakeLive.last, audio: FakeAudio.last };
 }
 
 function handOff(live, words, offset) {
@@ -379,4 +389,40 @@ test("saying shush ends the conversation even while Copilot is working", async (
     live.server({ type: "session.input_transcript.delta", delta: ".", start_ms: 1300, end_ms: 1400 });
     await until(() => controller.state === "idle");
     assert.ok(audio.stopped && live.closed);
+});
+
+test("/talk voice <name> during a conversation saves it and restarts with a sample", async () => {
+    const { controller, live: first, configFile, session } = await startedController();
+    await controller.chooseVoice("meridian");
+    assert.equal(JSON.parse(readFileSync(configFile, "utf8")).voice, "meridian");
+    assert.ok(first.closed);
+    const next = FakeLive.last;
+    assert.notEqual(next, first);
+    assert.equal(next.session.audio.output.voice, "meridian");
+    assert.match(next.session.input[0].content[0].text, /Hi, I'm Meridian\./);
+    assert.equal(controller.state, "running");
+    assert.equal(controller.mode, "talk");
+    assert.ok(session.logs.some((line) => line.includes("voice set to meridian")));
+    await controller.stop();
+});
+
+test("/talk voice picks from a list and plays a short sample when not talking", async () => {
+    const { controller, session, configFile } = await startedController({ timing: fast, start: false });
+    session.pick = "halo";
+    const choosing = controller.chooseVoice("");
+    await until(() => FakeLive.last?.session?.audio?.output?.voice === "halo");
+    const preview = FakeLive.last;
+    assert.ok(session.picks[0].some((option) => option.startsWith("halo — English, British")));
+    speak(preview, FakeAudio.last, "Hi, I'm Halo.");
+    await choosing;
+    assert.equal(controller.state, "idle");
+    assert.ok(preview.closed);
+    assert.equal(JSON.parse(readFileSync(configFile, "utf8")).voice, "halo");
+});
+
+test("an unknown voice is reported and not saved", async () => {
+    const { controller, session, configFile } = await startedController({ start: false });
+    await controller.chooseVoice("robot");
+    assert.match(session.logs.at(-1), /unknown voice "robot"/);
+    assert.equal(JSON.parse(readFileSync(configFile, "utf8")).voice, undefined);
 });
