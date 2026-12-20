@@ -39,8 +39,15 @@
 8. `/shush`, or saying "shush" or "stop listening", sends `session.close`, waits for
    `session.closed`, and stops the helper. The CLI holds slash commands until the agent's turn
    ends, so the spoken form is the one that works while Copilot is busy.
-9. `/talk voice` saves the voice, then plays `voiceSample()` as the session greeting. During a
-   conversation the GPT-Live session restarts, because the voice is fixed at session start.
+9. `/talk-voice` in Rex opens `voice-picker.mjs` in a pane below Copilot. Moving to a voice
+   plays its sample at once: each sample is rendered once by a short GPT-Live session, cached
+   in `~/Library/Caches/talk-pilot/samples/`, and the neighbours of the selection are rendered
+   ahead. The pane plays through the audio helper's playback-only mode (`--no-mic`). While it
+   is open, an active conversation sends GPT-Live silence instead of the microphone, so the
+   samples aren't heard as requests. Enter writes the choice to a result file the extension
+   reads; the conversation then restarts with the new voice, because the voice is fixed at
+   session start. Outside Rex, Copilot's own picker is used and the chosen voice plays its
+   sample afterwards.
 
 ## Interruptions
 
@@ -88,6 +95,11 @@ These cost time to discover; keep them in mind when you change the code.
 - **Azure accepts 38 of the 48 documented voices.** The newest ones (`yaz`, `orkun`, `aabha`,
   `yomna`, `nader`, `senda`, `lino`, `sandeul`, `bailin`, `tanyang`) fail with
   `invalid_voice_session_request`. `lib/voices.mjs` lists the accepted ones.
+- **Extension commands can't declare argument suggestions.** The manifest accepts only `name`
+  and `description` for a command, so `/talk` can't list `voice` under it the way `/settings`
+  lists its keys. `/talk-voice` is a separate command so it appears when you type `/talk`.
+- **Copilot's picker reports only the final choice.** `session.ui.select` has no event for
+  moving the selection, which is why the voice picker is its own pane.
 - **Hand-offs carry no text.** `session.delegation.created` has only an ID and `offset_ms`;
   the request comes from `session.input_transcript.delta` fragments, which can arrive after the
   hand-off.

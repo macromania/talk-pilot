@@ -39,8 +39,8 @@ again for any sentence it left out. Set `readout.mode` to `summary` for short su
 | Command | What it does |
 | --- | --- |
 | `/talk` | Starts listening. |
-| `/talk voice` | Shows a voice picker. The voice you pick is saved and says a short sample. |
-| `/talk voice meridian` | Sets a voice by name and plays its sample. |
+| `/talk-voice` | Opens a voice picker below Copilot. Each voice speaks as you move to it; Enter keeps it. |
+| `/talk-voice meridian` | Sets a voice by name and plays its sample. `/talk voice …` works too. |
 | `/shush` | Stops listening. The CLI holds slash commands while Copilot is working, so say "shush" then. |
 
 ## Requirements
