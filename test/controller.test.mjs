@@ -215,3 +215,22 @@ test("/talk reports a missing endpoint instead of starting", async () => {
     assert.equal(controller.state, "idle");
     assert.match(session.logs.at(-1), /endpoint/);
 });
+
+test("text that streams in after the user talks over the read-out waits for continue", async () => {
+    const { controller, live, session, audio } = await startedController();
+    session.fire("assistant.message_delta", { data: { messageId: "m1", deltaContent: "First sentence. " } });
+    await until(() => live.sent.filter((e) => e.type === "commentary").length === 1);
+    live.server({ type: "session.output_audio.delta", delta: Buffer.alloc(4800).toString("base64") });
+    audio.emit("playback_start");
+    audio.emit("barge_in");
+    audio.emit("playback_idle");
+    session.fire("assistant.message_delta", { data: { messageId: "m1", deltaContent: "Second sentence. " } });
+    session.fire("assistant.message", { data: { messageId: "m1", content: "" } });
+    await sleep(400);
+    assert.equal(live.sent.filter((e) => e.type === "commentary").length, 1);
+    assert.deepEqual(controller.remainder, ["First sentence.", "Second sentence."]);
+    handOff(live, "continue", 9000);
+    await until(() => live.sent.filter((e) => e.type === "commentary").length === 2);
+    assert.equal(live.sent.filter((e) => e.type === "commentary")[1].content, "First sentence. Second sentence.");
+    await controller.stop();
+});

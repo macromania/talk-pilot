@@ -62,6 +62,7 @@ export class TalkController {
         this.chunker = null;
         this.queue = [];
         this.remainder = [];
+        this.paused = false;
         this.inFlight = null;
         this.currentDelegation = null;
         this.lastDelivered = null;
@@ -294,6 +295,7 @@ export class TalkController {
             if (this.remainder.length) {
                 this.queue.push(...this.remainder);
                 this.remainder = [];
+                this.paused = false;
                 this.currentDelegation = id;
             } else {
                 this.live?.commentary("There's nothing left to read.", id);
@@ -359,7 +361,9 @@ export class TalkController {
     }
 
     #enqueue(chunks) {
-        for (const chunk of chunks) if (chunk && chunk.trim()) this.queue.push(chunk.trim());
+        // After the user talks over the read-out, the rest of the reply waits for "continue".
+        const target = this.paused ? this.remainder : this.queue;
+        for (const chunk of chunks) if (chunk && chunk.trim()) target.push(chunk.trim());
     }
 
     #pump() {
@@ -384,14 +388,16 @@ export class TalkController {
         this.#debug(`read-out interrupted (${reason})`);
         this.mutedUntil = Date.now() + BARGE_IN_MUTE_MS;
         this.audio?.flush();
-        this.remainder = [...(this.inFlight ? [this.inFlight.content] : []), ...this.queue];
+        this.remainder = [...this.remainder, ...(this.inFlight ? [this.inFlight.content] : []), ...this.queue];
         this.queue = [];
         this.inFlight = null;
+        this.paused = true;
     }
 
     #dropReadout({ flush = true } = {}) {
         this.queue = [];
         this.remainder = [];
+        this.paused = false;
         this.inFlight = null;
         this.chunker?.reset();
         this.summaryText = "";
