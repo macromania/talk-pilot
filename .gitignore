@@ -4,3 +4,4 @@ node_modules/
 native/.build/
 infra/*.json
 !infra/bicepconfig.json
+.impeccable/reference/
