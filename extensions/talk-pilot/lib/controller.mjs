@@ -1,7 +1,8 @@
-import { join } from "node:path";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { FfmpegAudio, NativeAudio } from "./audio.mjs";
 import { getAzureToken } from "./azure-token.mjs";
-import { liveSessionsUrl, loadConfig } from "./config.mjs";
+import { debugLogPath, liveSessionsUrl, loadConfig } from "./config.mjs";
 import { buildInstructions, greetingInput } from "./instructions.mjs";
 import { isContinueIntent, isStopIntent, toComposerLine } from "./intent.mjs";
 import { LiveClient } from "./live-client.mjs";
@@ -87,8 +88,16 @@ export class TalkController {
         return this.session.log(`talk-pilot: ${message}`, level ? { level } : undefined).catch(() => {});
     }
 
+    /** With `debug` on, appends a line to the debug log (default ~/Library/Logs/talk-pilot/debug.log). */
     #debug(message) {
-        if (this.config?.debug) console.error(`[talk-pilot] ${message}`);
+        if (!this.config?.debug) return;
+        try {
+            const path = debugLogPath(this.config);
+            mkdirSync(dirname(path), { recursive: true });
+            appendFileSync(path, `${new Date().toISOString()} ${message}\n`);
+        } catch {
+            // Debug logging must never break the conversation.
+        }
     }
 
     async start() {
@@ -215,8 +224,10 @@ export class TalkController {
         on("mic", (chunk) => this.#onMic(chunk));
         on("speech_start", () => {
             this.userSpeaking = true;
+            this.#debug("helper: speech start");
         });
         on("speech_stop", () => {
+            this.#debug("helper: speech stop");
             this.userSpeaking = false;
             this.userStoppedAt = Date.now();
         });
@@ -280,6 +291,7 @@ export class TalkController {
                 break;
             }
             case "session.input_transcript.delta":
+                this.#debug(`heard: ${JSON.stringify(event.delta)}`);
                 this.tracker.addUser(event);
                 if (this.audio?.echoCancelled && this.inFlight?.gotAudio && this.playbackActive) {
                     this.#interruptReadout("transcript");
@@ -288,7 +300,13 @@ export class TalkController {
             case "session.delegation.created":
                 this.#onDelegation(event, run).catch((error) => this.#log(`hand-off failed: ${error.message}`, "error"));
                 break;
+            case "session.output_transcript.delta":
+                this.#debug(`said: ${JSON.stringify(event.delta)}`);
+                break;
+            case "session.usage.updated":
+                break;
             case "error":
+                this.#debug(`GPT-Live error ${JSON.stringify(event.error)}`);
                 this.#log(`GPT-Live error ${event.error?.code ?? ""}: ${event.error?.message ?? "no details"}`, "warning");
                 break;
             default:
@@ -348,6 +366,7 @@ export class TalkController {
     }
 
     async #deliver(line) {
+        this.#debug(`deliver via ${this.#inputMethod()}: ${JSON.stringify(line)}`);
         if (this.#inputMethod() === "rex") {
             try {
                 await this.deps.typeIntoPane(line, { block: currentRexBlock(this.env), rexCommand: this.config.rexCommand });
@@ -417,6 +436,7 @@ export class TalkController {
         let content = this.queue.shift();
         while (this.queue.length && content.length + 1 + this.queue[0].length <= max) content += ` ${this.queue.shift()}`;
         this.live.commentary(content, this.currentDelegation);
+        this.#debug(`read-out: ${JSON.stringify(content)}`);
         this.inFlight = { sentAt: now, gotAudio: false, content };
     }
 

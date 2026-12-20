@@ -20,7 +20,8 @@ file, or `XDG_CONFIG_HOME` to move the folder. Values you leave out use the defa
 | `audio.inputDevice` | `:0` | Microphone for the `ffmpeg` backend, in `ffmpeg -f avfoundation` syntax. The native helper uses the system default. |
 | `azCommand` | `az` | Azure CLI command used to get a token. |
 | `rexCommand` | `rex` | Rex CLI command used to type into the pane. |
-| `debug` | `false` | Writes GPT-Live events and hand-offs to the extension log. |
+| `debug` | `false` | Writes transcripts, hand-offs, read-out pieces and GPT-Live events to the debug log. The log contains what you said; turn it off when you're done. |
+| `debugLog` | `~/Library/Logs/talk-pilot/debug.log` | Where `debug` writes. |
 
 ## Azure resources
 

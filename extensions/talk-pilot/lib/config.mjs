@@ -24,6 +24,7 @@ export const DEFAULTS = Object.freeze({
     azCommand: "az",
     rexCommand: "rex",
     debug: false,
+    debugLog: "",
 });
 
 const READOUT_MODES = ["verbatim", "summary", "off"];
@@ -84,6 +85,10 @@ export function loadConfig(env = process.env, readFile = readFileSync) {
     }
     const config = mergeConfig(DEFAULTS, fileConfig);
     return { path, config, problems: validateConfig(config) };
+}
+
+export function debugLogPath(config) {
+    return config.debugLog || join(homedir(), "Library", "Logs", "talk-pilot", "debug.log");
 }
 
 export function liveSessionsUrl(endpoint) {

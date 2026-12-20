@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -283,4 +283,34 @@ test("text that streams in after the user talks over the read-out waits for cont
     await until(() => live.sent.filter((e) => e.type === "commentary").length === 2);
     assert.equal(live.sent.filter((e) => e.type === "commentary")[1].content, "First sentence. Second sentence.");
     await controller.stop();
+});
+
+test("debug writes hand-offs and read-out to the debug log", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "talk-pilot-"));
+    const configFile = join(dir, "config.json");
+    const debugLog = join(dir, "logs", "debug.log");
+    writeFileSync(configFile, JSON.stringify({ endpoint: "https://res.openai.azure.com/", greeting: "", debug: true, debugLog }));
+    const session = fakeSession();
+    const controller = new TalkController({
+        session,
+        pluginRoot: dir,
+        env: { TALK_PILOT_CONFIG: configFile, REX_BLOCK: "block:test" },
+        deps: {
+            getAzureToken: async () => ({ token: "token" }),
+            ensureNativeHelper: async () => "/bin/true",
+            NativeAudio: FakeAudio,
+            LiveClient: FakeLive,
+            typeIntoPane: async () => {},
+        },
+    });
+    await controller.start();
+    handOff(FakeLive.last, "list the files", 2000);
+    await until(() => FakeLive.last.sent.some((e) => e.type === "thinking"));
+    session.fire("assistant.message", { data: { messageId: "m1", content: "Two files." } });
+    await until(() => FakeLive.last.sent.some((e) => e.type === "commentary"));
+    await controller.stop();
+    const log = readFileSync(debugLog, "utf8");
+    assert.match(log, /heard: "list the files"/);
+    assert.match(log, /deliver via rex: "list the files"/);
+    assert.match(log, /read-out: "Two files\."/);
 });
