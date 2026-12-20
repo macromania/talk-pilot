@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">talk-pilot</title>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#1C1F24"/>
+  <rect x="7" y="7" width="50" height="50" rx="9" fill="#101317"/>
+  <g stroke="#8A8F98" stroke-width="1">
+    <path d="M19.5 9v46M44.5 9v46M9 19.5h46M9 44.5h46" stroke-opacity=".3"/>
+    <path d="M32 9v46M9 32h46" stroke-opacity=".55"/>
+  </g>
+  <path d="M10 32C15 50 20 50 25 32S35 14 40 32 50 50 55 32" fill="none" stroke="#2E9E3A" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M10 32C15 14 20 14 25 32S35 50 40 32 50 14 55 32" fill="none" stroke="#5BFF3A" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M7 27.5 12 32 7 36.5Z" fill="#FFB000"/>
+</svg>

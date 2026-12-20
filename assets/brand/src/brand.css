@@ -1,0 +1,29 @@
+@font-face { font-family: "Saira Semi Condensed"; font-weight: 500; font-display: block; src: url("../fonts/saira-semi-condensed-500-latin.woff2") format("woff2"); }
+@font-face { font-family: "Saira Semi Condensed"; font-weight: 600; font-display: block; src: url("../fonts/saira-semi-condensed-600-latin.woff2") format("woff2"); }
+@font-face { font-family: "Saira Semi Condensed"; font-weight: 800; font-display: block; src: url("../fonts/saira-semi-condensed-800-latin.woff2") format("woff2"); }
+
+:root {
+  --bezel: #1C1F24;
+  --screen: #101317;
+  --edge: #2A2E35;
+  --rule: #3A3F47;
+  --graticule: #8A8F98;
+  --ch1: #5BFF3A;
+  --ch2: #2E9E3A;
+  --ch2-text: #7FD68A;
+  --trigger: #FFB000;
+  --text: #D7DBE0;
+}
+
+* { box-sizing: border-box; margin: 0; }
+html, body { overflow: hidden; }
+body { font-family: "Saira Semi Condensed", sans-serif; color: var(--text); font-variant-numeric: tabular-nums; }
+
+.wordmark { font-weight: 800; color: var(--ch1); letter-spacing: -0.02em; line-height: .9; white-space: nowrap; }
+
+.chips { display: flex; gap: 14px; }
+.chip { border: 2px solid var(--rule); border-radius: 8px; padding: 6px 16px 7px; font-weight: 600; letter-spacing: .08em;
+        text-transform: uppercase; white-space: nowrap; }
+.chip.ch1 { border-color: var(--ch1); color: var(--ch1); }
+.chip.ch2 { border-color: var(--ch2); color: var(--ch2-text); }
+.chip.trig { border-color: var(--trigger); color: var(--trigger); }
