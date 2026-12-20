@@ -6,6 +6,8 @@ This file is a map. Details live in `docs/`.
 ## Where things are
 
 - `plugin.json`: plugin manifest. `extensions/` holds the extension.
+- `.github/plugin/marketplace.json`: marketplace `talk-pilot` listing this repo as plugin
+  `talk-pilot`. Keep its `version` and `description` in step with `plugin.json`.
 - `extensions/talk-pilot/extension.mjs`: registers `/talk` and `/shush`. Command metadata comes
   from `extension.json`; keep both in sync by editing only `extension.json`.
 - `extensions/talk-pilot/lib/`: controller and helpers. Start with `controller.mjs`.
