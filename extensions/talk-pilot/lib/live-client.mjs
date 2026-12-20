@@ -104,6 +104,12 @@ export class LiveClient extends EventEmitter {
     /** Sends session.close and waits for session.closed, then closes the socket. */
     close(timeoutMs = 5000) {
         return new Promise((resolve) => {
+            if (this.ws?.readyState === 0) {
+                // Still connecting: abort the handshake so session.start is never sent.
+                this.ws.terminate();
+                resolve(null);
+                return;
+            }
             if (!this.open) {
                 resolve(null);
                 return;
