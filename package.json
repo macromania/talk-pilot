@@ -1,0 +1,17 @@
+{
+  "name": "talk-pilot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Voice conversations with GitHub Copilot CLI through GPT-Live on Azure.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "build:native": "mkdir -p native/.build && xcrun swiftc -O -o native/.build/talk-pilot-audio native/TalkPilotAudio.swift -framework AVFoundation",
+    "lint:bicep": "az bicep lint --file infra/main.bicep && az bicep build --file infra/main.bicep --stdout > /dev/null",
+    "smoke:live": "node scripts/smoke-live.mjs"
+  }
+}
