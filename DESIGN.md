@@ -190,7 +190,8 @@ The fonts are self-hosted as WOFF2 in `assets/brand/fonts/` under the SIL Open F
 Each surface is a fixed-size canvas, laid out in absolute pixels and rendered to one PNG that the host scales. There is no responsive CSS; legibility at small sizes comes from the type sizes above.
 
 - **Social preview card** (1280 × 640, rendered at 1x). The bezel fills the canvas. The inset face sits 18 px in. The left column holds the wordmark at x 72, then the two-line tagline and the four front-panel keys at x 76, a 4 px optical indent against the wordmark's side bearing. The scope screen (512 × 404) sits on the right at x 700, y 58. A rule runs across the 72 px margins at y 538, and the URL caption sits below it. The URL is the card's call to action.
-- **README header** (1280 × 320 CSS px, rendered at 2x to 2560 × 640). A bezel banner with 28 px corners and transparent pixels outside them; the face sits 12 px in. The mark (208 px) sits 56 px from the top and left, the wordmark starts 40 px after it, and the tagline runs on one line under the wordmark. `README.md` shows it full width as `<h1 align="center"><img src="assets/brand/readme-header.png" ... width="100%"></h1>`.
+- **README header** (1280 × 320 CSS px, rendered at 2x to 2560 × 640). A bezel banner with 28 px corners and transparent pixels outside them; the face sits 12 px in. The mark (208 px) sits 56 px from the top and left, the wordmark starts 40 px after it, and the tagline runs on one line under the wordmark. The README no longer shows it; it is kept for places that need a wide banner.
+- **README** opens with the social preview card at full width, as `<h1 align="center"><img src="assets/brand/social-preview.png" ... width="100%"></h1>`, so the first thing a reader sees is the same picture a link preview shows.
 - **Mark** (64 × 64 grid). A 2-unit margin, a bezel tile 60 units wide, and a screen inset 5 units from the tile. The graticule is 4 × 4 with stronger center axes; the traces run from x 10 to x 55.
 
 ## Elevation & Depth
@@ -260,10 +261,13 @@ The signature component: the picture of two voices locked on one screen.
 The card's foot: a 2 px Rule line across the 72 px margins, then `github.com/macromania/talk-pilot` in Title type and Readout Text.
 
 ### README header
-A bezel banner with the mark, the wordmark and the one-line tagline. No keys, readout or URL. On GitHub's light theme it reads as a dark panel (16.5:1 against white); on the dark theme the Edge outline of the inset face marks its border.
+A bezel banner with the mark, the wordmark and the one-line tagline. No keys, readout or URL. Not shown in the README, which opens with the social preview card; kept for places that need a wide banner. On GitHub's light theme it reads as a dark panel (16.5:1 against white); on the dark theme the Edge outline of the inset face marks its border.
 
 ### Social preview card
-The 1280 × 640 card uploaded as the GitHub social preview: the wordmark, the two-line tagline and the front-panel keys on the left, the scope screen with its channel readout on the right, and the ruled caption at the foot.
+The 1280 × 640 card uploaded as the GitHub social preview and shown at the top of the README: the wordmark, the two-line tagline and the front-panel keys on the left, the scope screen with its channel readout on the right, and the ruled caption at the foot.
+
+### Screenshots
+Real captures of the product in `assets/screenshots/`, saved as JPEG at quality 90 to keep the README light. Each shows a terminal window or the menu over the stock macOS Sonoma wallpaper, under a menu bar that holds only the talk-pilot icon and the system's battery, Wi-Fi, Control Center and clock, so no personal menu bar items appear. Account names and plan usage are painted over in the window's own background colour, not blurred.
 
 ## Do's and Don'ts
 

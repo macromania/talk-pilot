@@ -56,7 +56,8 @@ a new agent, and it listens while it speaks.
 ## Evidence on Hand
 
 - Working plugin, tests, CI, and live checks against Azure in the repository.
-- One real screenshot: the menu bar menu (`assets/screenshots/menu-bar.png`).
+- Real screenshots in `assets/screenshots/`: a spoken request answered in Copilot CLI, the
+  `/talk-voice` picker, and the menu bar menu.
 - No users, testimonials, press or benchmarks yet; do not invent any.
 
 ## Product Principles

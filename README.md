@@ -1,4 +1,4 @@
-<h1 align="center"><img src="assets/brand/readme-header.png" alt="talk-pilot: stop reading the stream, start talking to GitHub Copilot CLI" width="100%"></h1>
+<h1 align="center"><img src="assets/brand/social-preview.png" alt="talk-pilot. Stop reading the stream. Start talking to Copilot CLI. Mute, Stop, Continue and End controls beside a two-channel scope: CH1 is you, CH2 is Copilot." width="100%"></h1>
 
 Talk to GitHub Copilot CLI instead of typing, and listen to its replies instead of reading them.
 
@@ -8,6 +8,11 @@ your words into the Copilot pane through [Rex](https://www.superlogical.com/rex/
 and presses Enter. While Copilot streams its answer, GPT-Live reads it aloud. Talk over it to
 interrupt, or use the menu bar icon to mute your microphone or stop the voice. Copilot keeps
 working either way. `/shush` ends the conversation.
+
+<p align="center"><img src="assets/screenshots/conversation.jpg" alt="A Copilot CLI session in Terminal. talk-pilot reports that it is listening with the marin voice. The spoken request &quot;In two sentences, what does this repo do&quot; was typed into Copilot, and Copilot's two-sentence answer is on screen while GPT-Live reads it aloud. The talk-pilot icon is in the menu bar." width="800"></p>
+
+Above, the request was spoken, not typed. talk-pilot put it into Copilot, and GPT-Live read the
+answer aloud as it streamed in.
 
 ```
 you ──mic──► echo-cancelling audio helper ──► GPT-Live (Azure) ──► speakers
@@ -46,12 +51,14 @@ again for any sentence it left out. Set `readout.mode` to `summary` for short su
 No talk-pilot command, and nothing you say, cancels Copilot's work. To cancel a turn, press Esc
 in the CLI.
 
+<p align="center"><img src="assets/screenshots/voice-picker.jpg" alt="The /talk-voice picker in a terminal: a list of voices with marin, the default, selected and playing. Arrow keys listen, Enter chooses, Esc cancels." width="448"></p>
+
 ## Menu bar
 
 While `/talk` is on, a talk-pilot icon sits in the macOS menu bar. Its traces move while
 GPT-Live speaks, and a slash crosses it while the microphone is muted.
 
-<img src="assets/screenshots/menu-bar.png" alt="The talk-pilot menu while GPT-Live speaks: Mute microphone, Stop speaking, Continue reading (dimmed, nothing to continue), Change voice (marin)…, End conversation" width="172">
+<p align="center"><img src="assets/screenshots/menu-bar.jpg" alt="The talk-pilot menu open from its menu bar icon while GPT-Live speaks: Mute microphone, Stop speaking, Continue reading (dimmed, nothing to continue), Change voice (marin)…, End conversation" width="600"></p>
 
 | Menu item | What it does |
 | --- | --- |
@@ -143,7 +150,7 @@ npm test                 # unit tests
 npm run build:native     # compile the audio helper to native/.build/
 npm run lint:bicep       # lint and build the Bicep
 npm run smoke:live       # real GPT-Live session with synthetic speech
-npm run render:brand     # re-render the README header and social card from assets/brand/src/
+npm run render:brand     # re-render the social card and banner from assets/brand/src/
 ```
 
 [docs/architecture.md](docs/architecture.md) explains how the pieces fit and why.
