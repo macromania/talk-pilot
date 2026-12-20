@@ -1,7 +1,8 @@
 // Turns streamed Markdown from Copilot into text worth speaking: prose stays word for word,
 // while code blocks, diffs, shell commands, URLs and Markdown syntax are dropped.
 
-const FENCE = /^\s*(```|~~~)/;
+const FENCE_OPEN = /^\s{0,3}(`{3,}|~{3,})([^`]*)$/;
+const FENCE_CLOSE = /^\s{0,3}(`{3,}|~{3,})\s*$/;
 const DIFF_LINE = /^\s*(diff --git |index [0-9a-f]{6,}\.\.|@@ |\+\+\+ |--- (a|b)\/)/;
 const COMMAND_LINE = /^\s*(\$|>\s*\$|PS>|❯|%)\s/;
 const TABLE_SEPARATOR = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
@@ -49,11 +50,17 @@ function endWithPause(text) {
  * Returns null for lines that should be skipped, and "" for blank lines (paragraph breaks).
  */
 export function speakableLine(line, state, { lineStart = true } = {}) {
-    if (FENCE.test(line) && lineStart) {
-        state.inFence = !state.inFence;
+    if (lineStart && state.fence) {
+        const close = FENCE_CLOSE.exec(line);
+        if (close && close[1][0] === state.fence.char && close[1].length >= state.fence.length) state.fence = null;
         return null;
     }
-    if (state.inFence) return null;
+    if (state.fence) return null;
+    const open = lineStart ? FENCE_OPEN.exec(line) : null;
+    if (open) {
+        state.fence = { char: open[1][0], length: open[1].length };
+        return null;
+    }
     if (!lineStart) return speakableInline(line) || null;
     if (line.trim() === "") return "";
     if (DIFF_LINE.test(line) || COMMAND_LINE.test(line) || RULE.test(line)) return null;
@@ -86,7 +93,7 @@ export function speakableLine(line, state, { lineStart = true } = {}) {
 
 /** Converts a complete Markdown text to speakable paragraphs. */
 export function speakableText(markdown) {
-    const state = { inFence: false };
+    const state = { fence: null };
     const paragraphs = [];
     let current = [];
     for (const line of markdown.split(/\r?\n/)) {
@@ -102,9 +109,13 @@ export function speakableText(markdown) {
     return paragraphs.join("\n\n");
 }
 
+// A sentence ends only outside inline code, so a command is never split across chunks.
 function lastSentenceEnd(text) {
     let end = -1;
-    for (const match of text.matchAll(SENTENCE_END)) end = match.index + match[0].length;
+    for (const match of text.matchAll(SENTENCE_END)) {
+        const backticks = text.slice(0, match.index).split("`").length - 1;
+        if (backticks % 2 === 0) end = match.index + match[0].length;
+    }
     return end;
 }
 
@@ -134,7 +145,7 @@ export class ReadoutChunker {
     }
 
     reset() {
-        this.state = { inFence: false };
+        this.state = { fence: null };
         this.partial = "";
         this.lineStarted = false;
         this.pending = "";
@@ -162,7 +173,7 @@ export class ReadoutChunker {
             this.partial = "";
         }
         this.#emitAll(out);
-        this.state.inFence = false;
+        this.state.fence = null;
         return out;
     }
 
@@ -177,7 +188,7 @@ export class ReadoutChunker {
     }
 
     #takeSafePartial(out) {
-        if (this.state.inFence || !this.partial) return;
+        if (this.state.fence || !this.partial) return;
         if (!this.lineStarted && UNSAFE_PARTIAL_START.test(this.partial)) return;
         const end = lastSentenceEnd(this.partial);
         if (end <= 0 || end >= this.partial.length) return;

@@ -63,3 +63,31 @@ test("ReadoutChunker keeps every chunk within the size limit", () => {
     for (const chunk of chunks) assert.ok(chunk.length <= 60, chunk);
     assert.equal(chunks.join(" "), "This sentence is fairly long. ".repeat(10).trim());
 });
+
+test("fences close only on a matching fence", () => {
+    const markdown = [
+        "Before.",
+        "",
+        "````md",
+        "```js",
+        "const leaked = 1;",
+        "```",
+        "````",
+        "",
+        "~~~",
+        "code",
+        "```",
+        "still code",
+        "~~~",
+        "",
+        "After.",
+    ].join("\n");
+    assert.equal(speakableText(markdown), "Before.\n\nAfter.");
+});
+
+test("ReadoutChunker keeps an inline command whole when it contains a full stop", () => {
+    const chunker = new ReadoutChunker();
+    const deltas = ['Run `node -e "console.log(\'Done. ', "next')\"` to check. All", " good."];
+    const chunks = [...deltas.flatMap((delta) => chunker.push(delta)), ...chunker.flush()];
+    assert.deepEqual(chunks, ["Run to check.", "All good."]);
+});
