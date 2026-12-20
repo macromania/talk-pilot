@@ -42,6 +42,7 @@ class FakeLive extends EventEmitter {
     }
     async close() {
         this.closed = true;
+        if (FakeLive.closeDelayMs) await sleep(FakeLive.closeDelayMs);
         return { duration_ms: 60000 };
     }
     server(event) {
@@ -214,6 +215,55 @@ test("/talk reports a missing endpoint instead of starting", async () => {
     await controller.start();
     assert.equal(controller.state, "idle");
     assert.match(session.logs.at(-1), /endpoint/);
+});
+
+test("/talk during a slow teardown waits for it and starts a clean session", async () => {
+    const { controller, live: oldLive, audio: oldAudio } = await startedController();
+    FakeLive.closeDelayMs = 200;
+    try {
+        const stopping = controller.stop("voice stopped");
+        const starting = controller.start();
+        await Promise.all([stopping, starting]);
+    } finally {
+        FakeLive.closeDelayMs = 0;
+    }
+    assert.equal(controller.state, "running");
+    assert.ok(oldLive.closed && oldAudio.stopped);
+    assert.notEqual(FakeLive.last, oldLive);
+    assert.equal(FakeLive.last.closed, false);
+    assert.equal(FakeAudio.last.stopped, false);
+    await controller.stop();
+});
+
+test("callbacks from a stopped session don't touch the next one", async () => {
+    const { controller, live: oldLive, audio: oldAudio, session, typed } = await startedController();
+    oldLive.server({ type: "session.input_transcript.delta", delta: "delete the branch", start_ms: 1000, end_ms: 1800 });
+    oldLive.server({ type: "session.delegation.created", offset_ms: 2000, delegation: { id: "old", target: "client" } });
+    await controller.stop();
+    await controller.start();
+    oldAudio.emit("exit", { code: 1 });
+    oldLive.emit("close", {});
+    oldLive.server({ type: "session.delegation.created", offset_ms: 3000, delegation: { id: "old2", target: "client" } });
+    await sleep(1700);
+    assert.equal(controller.state, "running");
+    assert.deepEqual(typed, []);
+    assert.deepEqual(session.sent, []);
+    await controller.stop();
+});
+
+test("an audio device change restarts audio and re-reads the interrupted piece", async () => {
+    const { controller, live, session, audio: oldAudio } = await startedController();
+    session.fire("assistant.message", { data: { messageId: "m1", content: "One." } });
+    await until(() => live.sent.filter((e) => e.type === "commentary").length === 1);
+    live.server({ type: "session.output_audio.delta", delta: Buffer.alloc(4800).toString("base64") });
+    oldAudio.emit("playback_start");
+    oldAudio.emit("exit", { code: 5 });
+    await until(() => FakeAudio.last !== oldAudio);
+    session.fire("assistant.message", { data: { messageId: "m2", content: "Two." } });
+    await until(() => live.sent.filter((e) => e.type === "commentary").length === 2);
+    assert.equal(live.sent.filter((e) => e.type === "commentary")[1].content, "One. Two.");
+    assert.equal(controller.state, "running");
+    await controller.stop();
 });
 
 test("text that streams in after the user talks over the read-out waits for continue", async () => {

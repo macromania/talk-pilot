@@ -47,11 +47,14 @@ export class TalkController {
         this.env = env;
         this.deps = { getAzureToken, ensureNativeHelper, typeIntoPane, LiveClient, NativeAudio, FfmpegAudio, ...deps };
         this.state = "idle";
+        // Each session gets a run number; teardown bumps it so callbacks from an old session do nothing.
+        this.run = 0;
+        this.stopping = null;
         this.#reset();
     }
 
     get active() {
-        return this.state === "starting" || this.state === "running";
+        return this.state !== "idle";
     }
 
     #reset() {
@@ -89,10 +92,13 @@ export class TalkController {
     }
 
     async start() {
-        if (this.active) {
+        if (this.stopping) await this.stopping;
+        if (this.state !== "idle") {
             await this.#log("already listening. Use /shush to stop.");
             return;
         }
+        const run = ++this.run;
+        const current = () => this.run === run;
         this.state = "starting";
         try {
             const { path, config, problems } = loadConfig(this.env);
@@ -105,31 +111,27 @@ export class TalkController {
                 this.deps.getAzureToken({ azCommand: config.azCommand }),
                 this.#createAudio(),
             ]);
-            if (this.state !== "starting") return;
+            if (!current()) return;
             this.audio = audio;
 
             const live = new this.deps.LiveClient({ url: liveSessionsUrl(config.endpoint), token });
             this.live = live;
-            live.on("event", (event) => this.#onLiveEvent(event));
-            live.on("close", () => this.#onLiveClosed());
+            live.on("event", (event) => current() && this.#onLiveEvent(event, run));
+            live.on("close", () => current() && this.#onLiveClosed());
             await live.connect(sessionConfig(config));
-            if (this.state !== "starting") {
-                await live.close(1000);
-                return;
-            }
+            if (!current()) return;
 
-            await this.#startAudio();
-            if (this.state !== "starting") {
-                audio.stop();
-                return;
-            }
-            this.#subscribeToCopilot();
+            await this.#startAudio(audio, run);
+            if (!current()) return;
+            this.#subscribeToCopilot(run);
             this.pumpTimer = setInterval(() => this.#pump(), PUMP_INTERVAL_MS);
             this.state = "running";
             const how = this.#inputMethod() === "rex" ? "typed into this pane" : "sent to Copilot";
-            const echo = this.audio.echoCancelled ? "" : " No echo cancellation: use headphones.";
+            const echo = audio.echoCancelled ? "" : " No echo cancellation: use headphones.";
             await this.#log(`listening. Talk to Copilot; your requests are ${how}. Say "stop" to cancel a turn, /shush to end.${echo}`);
         } catch (error) {
+            // A stop during startup already cleaned up; its errors are expected.
+            if (!current()) return;
             await this.#log(error.message, "error");
             await this.#teardown();
         }
@@ -140,27 +142,46 @@ export class TalkController {
             await this.#log("not listening. Use /talk to start.");
             return;
         }
+        if (this.state === "stopping") {
+            await this.stopping;
+            return;
+        }
         const usage = await this.#teardown();
         const minutes = usage?.duration_ms ? ` after ${(usage.duration_ms / 60000).toFixed(1)} min` : "";
         await this.#log(`${reason}${minutes}.`);
     }
 
-    async #teardown() {
+    /** Stops everything the current session started. Safe to call more than once. */
+    #teardown() {
+        if (this.stopping) return this.stopping;
+        this.run += 1;
         this.state = "stopping";
-        clearInterval(this.pumpTimer);
-        for (const unsubscribe of this.unsubscribers) {
-            try {
-                unsubscribe();
-            } catch {
-                // Already unsubscribed.
+        const { live, audio, unsubscribers, pumpTimer } = this;
+        this.stopping = (async () => {
+            clearInterval(pumpTimer);
+            for (const unsubscribe of unsubscribers) {
+                try {
+                    unsubscribe();
+                } catch {
+                    // Already unsubscribed.
+                }
             }
-        }
-        this.audio?.stop();
-        let usage = null;
-        if (this.live) usage = await this.live.close().catch(() => null);
-        this.#reset();
-        this.state = "idle";
-        return usage;
+            if (audio) {
+                audio.removeAllListeners();
+                audio.stop();
+            }
+            let usage = null;
+            if (live) {
+                usage = await live.close().catch(() => null);
+                live.removeAllListeners();
+            }
+            this.#reset();
+            this.state = "idle";
+            return usage;
+        })().finally(() => {
+            this.stopping = null;
+        });
+        return this.stopping;
     }
 
     #inputMethod() {
@@ -188,44 +209,56 @@ export class TalkController {
         return new this.deps.FfmpegAudio({ inputDevice: audio.inputDevice, bargeInDb: audio.bargeInDb, log });
     }
 
-    async #startAudio() {
-        const audio = this.audio;
-        audio.on("mic", (chunk) => this.#onMic(chunk));
-        audio.on("speech_start", () => {
+    async #startAudio(audio, run) {
+        const on = (type, handler) => audio.on(type, (event) => this.run === run && handler(event));
+        on("mic", (chunk) => this.#onMic(chunk));
+        on("speech_start", () => {
             this.userSpeaking = true;
         });
-        audio.on("speech_stop", () => {
+        on("speech_stop", () => {
             this.userSpeaking = false;
             this.userStoppedAt = Date.now();
         });
-        audio.on("barge_in", () => this.#interruptReadout("barge-in"));
-        audio.on("playback_start", () => {
+        on("barge_in", () => this.#interruptReadout("barge-in"));
+        on("playback_start", () => {
             this.playbackActive = true;
         });
-        audio.on("playback_idle", () => {
+        on("playback_idle", () => {
             this.playbackActive = false;
         });
-        audio.on("exit", ({ code }) => this.#onAudioExit(code));
+        on("failure", (event) => this.#log(`audio: ${event.message}`, "warning"));
+        on("exit", ({ code }) => this.#onAudioExit(code, run));
         await audio.start();
     }
 
-    async #onAudioExit(code) {
+    async #onAudioExit(code, run) {
         if (this.state !== "running") return;
         if (code === 5 && this.audioRestarts < 3) {
             this.audioRestarts += 1;
             await this.#log("audio device changed; restarting audio.");
+            this.audio.removeAllListeners();
+            // The old device can't report the end of playback or speech, so start from a clean state
+            // and read the interrupted piece again.
+            this.playbackActive = false;
+            this.userSpeaking = false;
+            if (this.inFlight) {
+                this.queue.unshift(this.inFlight.content);
+                this.inFlight = null;
+            }
             try {
-                this.audio.removeAllListeners();
-                this.audio = await this.#createAudio();
-                await this.#startAudio();
+                const audio = await this.#createAudio();
+                if (this.run !== run) return;
+                this.audio = audio;
+                await this.#startAudio(audio, run);
                 return;
             } catch (error) {
+                if (this.run !== run) return;
                 await this.#log(`audio restart failed: ${error.message}`, "error");
             }
         } else {
             await this.#log(`audio stopped unexpectedly (${code}).`, "error");
         }
-        await this.stop("voice stopped");
+        if (this.run === run) await this.stop("voice stopped");
     }
 
     #onMic(chunk) {
@@ -236,7 +269,7 @@ export class TalkController {
         this.micBuffer = this.micBuffer.subarray(even);
     }
 
-    #onLiveEvent(event) {
+    #onLiveEvent(event, run) {
         switch (event.type) {
             case "session.output_audio.delta": {
                 const now = Date.now();
@@ -252,7 +285,7 @@ export class TalkController {
                 }
                 break;
             case "session.delegation.created":
-                this.#onDelegation(event).catch((error) => this.#log(`hand-off failed: ${error.message}`, "error"));
+                this.#onDelegation(event, run).catch((error) => this.#log(`hand-off failed: ${error.message}`, "error"));
                 break;
             case "error":
                 this.#log(`GPT-Live error ${event.error?.code ?? ""}: ${event.error?.message ?? "no details"}`, "warning");
@@ -276,9 +309,10 @@ export class TalkController {
         }
     }
 
-    async #onDelegation(event) {
+    async #onDelegation(event, run) {
         const id = event.delegation?.id ?? null;
         await this.#waitForTranscript();
+        if (this.run !== run) return;
         const text = this.tracker.takeRequest(event.offset_ms);
         this.#debug(`delegation ${id} at ${event.offset_ms}: "${text}"`);
         if (!text) {
@@ -288,6 +322,7 @@ export class TalkController {
         if (isStopIntent(text)) {
             this.#dropReadout();
             await this.session.abort().catch(() => {});
+            if (this.run !== run) return;
             this.live?.commentary("Stopped. The agent's current turn was cancelled.", id);
             return;
         }
@@ -307,6 +342,7 @@ export class TalkController {
         const line = toComposerLine(text);
         this.lastDelivered = line;
         await this.#deliver(line);
+        if (this.run !== run) return;
         this.live?.thinking(`Sent to the coding agent: "${line}". Its reply arrives as commentary.`, id);
     }
 
@@ -322,8 +358,8 @@ export class TalkController {
         await this.session.send({ prompt: line });
     }
 
-    #subscribeToCopilot() {
-        const on = (type, handler) => this.unsubscribers.push(this.session.on(type, handler));
+    #subscribeToCopilot(run) {
+        const on = (type, handler) => this.unsubscribers.push(this.session.on(type, (event) => this.run === run && handler(event)));
         on("assistant.message_delta", (event) => {
             if (event.agentId) return;
             this.streamedMessages.add(event.data.messageId);
