@@ -32,7 +32,7 @@ class FakeLive extends EventEmitter {
         return { type: "session.started" };
     }
     appendAudio(pcm) {
-        this.sent.push({ type: "audio", bytes: pcm.length });
+        this.sent.push({ type: "audio", bytes: pcm.length, silent: pcm.every((byte) => byte === 0) });
     }
     commentary(content, delegationId) {
         this.sent.push({ type: "commentary", content, delegationId });
@@ -111,7 +111,7 @@ function fakeSession() {
     return session;
 }
 
-async function startedController({ rexBlock = "block:test", timing = {}, start = true } = {}) {
+async function startedController({ rexBlock = "block:test", timing = {}, start = true, deps = {} } = {}) {
     const dir = mkdtempSync(join(tmpdir(), "talk-pilot-"));
     const configFile = join(dir, "config.json");
     writeFileSync(configFile, JSON.stringify({ endpoint: "https://res.openai.azure.com/", greeting: "" }));
@@ -127,6 +127,8 @@ async function startedController({ rexBlock = "block:test", timing = {}, start =
             NativeAudio: FakeAudio,
             LiveClient: FakeLive,
             typeIntoPane: async (text, options) => typed.push({ text, block: options.block }),
+            findNode: () => null,
+            ...deps,
         },
         timing,
     });
@@ -425,4 +427,37 @@ test("an unknown voice is reported and not saved", async () => {
     await controller.chooseVoice("robot");
     assert.match(session.logs.at(-1), /unknown voice "robot"/);
     assert.equal(JSON.parse(readFileSync(configFile, "utf8")).voice, undefined);
+});
+
+test("in Rex, /talk voice opens the picker pane, mutes the microphone, and applies the choice", async () => {
+    let opened;
+    const picker = async (options) => {
+        opened = options;
+        FakeAudio.last.emit("mic", Buffer.alloc(4800, 7));
+        return { voice: "vesper" };
+    };
+    const { controller, live: first, configFile } = await startedController({ deps: { findNode: () => "/usr/bin/node", openVoicePicker: picker } });
+    await controller.chooseVoice("");
+    assert.equal(opened.block, "block:test");
+    assert.match(opened.script, /extensions\/talk-pilot\/voice-picker\.mjs$/);
+    assert.deepEqual(first.sent.filter((e) => e.type === "audio").map((e) => e.silent), [true]);
+    assert.equal(JSON.parse(readFileSync(configFile, "utf8")).voice, "vesper");
+    const next = FakeLive.last;
+    assert.notEqual(next, first);
+    assert.equal(next.session.audio.output.voice, "vesper");
+    assert.equal(next.session.input, undefined);
+    FakeAudio.last.emit("mic", Buffer.alloc(4800, 7));
+    assert.equal(next.sent.filter((e) => e.type === "audio").at(-1).silent, false);
+    await controller.stop();
+});
+
+test("cancelling the picker pane keeps the voice", async () => {
+    const { controller, configFile, session } = await startedController({
+        start: false,
+        deps: { findNode: () => "/usr/bin/node", openVoicePicker: async () => ({ cancelled: true }) },
+    });
+    await controller.chooseVoice("");
+    assert.match(session.logs.at(-1), /voice unchanged/);
+    assert.equal(JSON.parse(readFileSync(configFile, "utf8")).voice, undefined);
+    assert.equal(controller.state, "idle");
 });

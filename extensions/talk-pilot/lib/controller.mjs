@@ -8,7 +8,7 @@ import { isContinueIntent, isShushIntent, isStopIntent, toComposerLine } from ".
 import { LiveClient } from "./live-client.mjs";
 import { ensureNativeHelper } from "./native-build.mjs";
 import { ReadoutChunker, speakableText, splitSentences, unspokenSentences } from "./readout.mjs";
-import { currentRexBlock, typeIntoPane } from "./rex.mjs";
+import { currentRexBlock, findOnPath, openVoicePicker, typeIntoPane } from "./rex.mjs";
 import { TranscriptTracker } from "./turns.mjs";
 import { VOICES, findVoice, voiceLabel, voiceSample } from "./voices.mjs";
 
@@ -58,7 +58,19 @@ export class TalkController {
         this.timing = { ...DEFAULT_TIMING, ...timing };
         this.pluginRoot = pluginRoot;
         this.env = env;
-        this.deps = { getAzureToken, ensureNativeHelper, typeIntoPane, LiveClient, NativeAudio, FfmpegAudio, ...deps };
+        this.deps = {
+            getAzureToken,
+            ensureNativeHelper,
+            typeIntoPane,
+            openVoicePicker,
+            findNode: () => findOnPath("node", env),
+            LiveClient,
+            NativeAudio,
+            FfmpegAudio,
+            ...deps,
+        };
+        // Survives session restarts: true while the voice picker plays samples aloud.
+        this.micMuted = false;
         this.state = "idle";
         // Each session gets a run number; teardown bumps it so callbacks from an old session do nothing.
         this.run = 0;
@@ -187,8 +199,9 @@ export class TalkController {
     }
 
     /**
-     * Picks a voice by name, or from a picker when no name is given, saves it, and plays a
-     * sample. During a conversation, GPT-Live restarts with the new voice.
+     * Picks a voice by name, or from a picker when no name is given, and saves it. In Rex the
+     * picker opens in its own pane and plays each voice as you move to it; elsewhere Copilot's
+     * own picker is used and the chosen voice plays a sample.
      */
     async chooseVoice(name = "") {
         let voice = name.trim() ? findVoice(name) : null;
@@ -196,17 +209,45 @@ export class TalkController {
             await this.#log(`unknown voice "${name.trim()}". Voices: ${VOICES.map((v) => v.id).join(", ")}.`, "error");
             return;
         }
-        if (!voice) {
-            let picked = null;
-            try {
-                picked = await this.session.ui.select("Pick a voice for talk-pilot. You'll hear a sample.", VOICES.map(voiceLabel));
-            } catch {
-                await this.#log(`run /talk voice <name>. Voices: ${VOICES.map((v) => v.id).join(", ")}.`);
-                return;
-            }
-            if (!picked) return;
-            voice = findVoice(picked);
+        if (voice) return this.#applyVoice(voice, { sample: true });
+        const node = currentRexBlock(this.env) ? this.deps.findNode() : null;
+        if (node) return this.#pickInPane(node);
+        let picked = null;
+        try {
+            picked = await this.session.ui.select("Pick a voice for talk-pilot. You'll hear a sample.", VOICES.map(voiceLabel));
+        } catch {
+            await this.#log(`run /talk voice <name>. Voices: ${VOICES.map((v) => v.id).join(", ")}.`);
+            return;
         }
+        if (picked) await this.#applyVoice(findVoice(picked), { sample: true });
+    }
+
+    async #pickInPane(node) {
+        if (this.picking) return;
+        this.picking = true;
+        // The samples play through the speakers, so GPT-Live gets silence instead of the microphone.
+        this.micMuted = true;
+        try {
+            const result = await this.deps.openVoicePicker({
+                block: currentRexBlock(this.env),
+                script: join(this.pluginRoot, "extensions", "talk-pilot", "voice-picker.mjs"),
+                node,
+                rexCommand: this.config?.rexCommand ?? loadConfig(this.env).config.rexCommand,
+                env: this.env,
+            });
+            const voice = findVoice(result?.voice);
+            if (voice) await this.#applyVoice(voice, { sample: false });
+            else await this.#log("voice unchanged.");
+        } catch (error) {
+            await this.#log(`voice picker failed: ${error.message}`, "error");
+        } finally {
+            this.micMuted = false;
+            this.picking = false;
+        }
+    }
+
+    /** Saves the voice. With `sample`, the voice says a short sample; a conversation restarts with it. */
+    async #applyVoice(voice, { sample }) {
         const { path } = loadConfig(this.env);
         try {
             saveConfig(path, { voice: voice.id });
@@ -217,8 +258,9 @@ export class TalkController {
         await this.#log(`voice set to ${voiceLabel(voice)}.`);
         if (this.stopping) await this.stopping;
         const talking = this.state !== "idle" && this.mode === "talk";
+        if (!sample && !talking) return;
         if (this.state !== "idle") await this.#teardown();
-        await this.start({ greeting: voiceSample(voice.id), preview: !talking, quiet: true });
+        await this.start(sample ? { greeting: voiceSample(voice.id), preview: !talking, quiet: true } : { quiet: true });
     }
 
     async stop(reason = "stopped") {
@@ -349,6 +391,7 @@ export class TalkController {
     }
 
     #onMic(chunk) {
+        if (this.micMuted) chunk = Buffer.alloc(chunk.length);
         this.micBuffer = this.micBuffer.length ? Buffer.concat([this.micBuffer, chunk]) : chunk;
         if (this.micBuffer.length < MIC_BATCH_BYTES) return;
         const even = this.micBuffer.length - (this.micBuffer.length % 2);
