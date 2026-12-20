@@ -32,7 +32,7 @@ export function isContinueIntent(text) {
 /** Makes transcribed speech safe to type into the Copilot composer as one line. */
 export function toComposerLine(text) {
     return String(text ?? "")
-        .replace(/[\r\n]+/g, " ")
+        .replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ")
         .replace(/\s{2,}/g, " ")
         .trim()
         .replace(/^[/!]+\s*/, "");

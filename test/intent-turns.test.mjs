@@ -23,6 +23,10 @@ test("toComposerLine makes one safe line", () => {
     assert.equal(toComposerLine("!rm -rf"), "rm -rf");
 });
 
+test("toComposerLine removes control characters that would act as keys in the terminal", () => {
+    assert.equal(toComposerLine("run\u001b[2J the\u0003 tests\tnow\u009b"), "run [2J the tests now");
+});
+
 test("takeRequest returns the words since the previous hand-off and keeps later ones", () => {
     const tracker = new TranscriptTracker({ graceMs: 500 });
     tracker.addUser({ delta: "Run the", start_ms: 1000, end_ms: 1300 });
