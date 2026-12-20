@@ -36,8 +36,13 @@
 
 The helper runs speech detection on the echo-cancelled microphone signal. When you start
 talking while audio is playing, it drops its playback queue itself (about 10 ms) and reports
-`barge_in`. The controller then mutes late audio for 350 ms and moves the unspoken read-out to
-a remainder that "continue" can resume. GPT-Live stops talking on its own because it hears you.
+`barge_in`. The controller then mutes late audio for 350 ms and pauses the read-out: what
+wasn't spoken, and anything that streams in afterwards, waits until you say "continue". A new
+request or a new Copilot turn discards it. GPT-Live stops talking on its own because it hears
+you.
+
+Each `/talk` gets a run number. `/shush` bumps it, so callbacks and hand-offs still in flight
+from an old session do nothing. `/talk` waits for a running teardown before it starts.
 
 ## Findings
 
@@ -51,6 +56,12 @@ These cost time to discover; keep them in mind when you change the code.
 - **Echo cancellation is effective.** A tone played by the helper came back at about -82 dBFS
   with voice processing on, and -31 dBFS without it (enough to trigger a false interruption).
   Speech from another app during playback still triggers `barge_in`.
+- **Playback completion needs `.dataPlayedBack`.** The default `scheduleBuffer` completion
+  fires when the player has consumed the data, before it is heard. With `.dataPlayedBack`, a
+  one-second clip reports idle after about 1.04 s.
+- **The Foundry account takes one child write at a time.** Creating the project and the model
+  deployment in parallel fails with `RequestConflict`, so the project `dependsOn` the
+  deployment.
 - **Node's built-in `WebSocket` drops the `Authorization` header**, so the handshake fails with
   401. The `ws` package sends it; it is vendored in `extensions/talk-pilot/vendor/ws` because
   plugins install by cloning, without `npm install`.
