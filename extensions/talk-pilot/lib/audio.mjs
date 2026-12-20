@@ -91,8 +91,10 @@ export class NativeAudio extends EventEmitter {
                     } else if (event.event === "error" && !ready) {
                         clearTimeout(timer);
                         reject(new Error(event.message));
+                        continue;
                     }
-                    this.emit(event.event, event);
+                    // "error" is special for EventEmitter and would crash without a listener.
+                    this.emit(event.event === "error" ? "failure" : event.event, event);
                 }
             });
             child.stdin.on("error", () => {});
@@ -134,9 +136,11 @@ export class NativeAudio extends EventEmitter {
  * cancellation, so use headphones with it.
  */
 export class FfmpegAudio extends EventEmitter {
-    constructor({ inputDevice = ":0", bargeInDb = -38, log = () => {} }) {
+    constructor({ inputDevice = ":0", bargeInDb = -38, log = () => {}, ffmpegCommand = "ffmpeg", ffplayCommand = "ffplay" }) {
         super();
         this.inputDevice = inputDevice;
+        this.ffmpegCommand = ffmpegCommand;
+        this.ffplayCommand = ffplayCommand;
         this.detector = new EnergyDetector({ thresholdDb: bargeInDb });
         this.log = log;
         this.mic = null;
@@ -147,12 +151,13 @@ export class FfmpegAudio extends EventEmitter {
         this.stopped = false;
     }
 
-    async start() {
+    async start(timeoutMs = 10_000) {
         this.mic = spawn(
-            "ffmpeg",
+            this.ffmpegCommand,
             ["-loglevel", "error", "-f", "avfoundation", "-i", this.inputDevice, "-ac", "1", "-ar", "24000", "-f", "s16le", "-"],
             { stdio: ["ignore", "pipe", "pipe"] },
         );
+        this.mic.on("error", (error) => this.log(`ffmpeg: ${error.message}`));
         this.mic.stderr.on("data", (chunk) => this.log(`ffmpeg: ${chunk.toString().trim()}`));
         let pending = Buffer.alloc(0);
         this.mic.stdout.on("data", (chunk) => {
@@ -172,13 +177,29 @@ export class FfmpegAudio extends EventEmitter {
                 }
             }
         });
+        const micStarted = new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error("ffmpeg didn't deliver microphone audio in time.")), timeoutMs);
+            this.mic.once("error", (error) => {
+                clearTimeout(timer);
+                reject(new Error(`ffmpeg could not start: ${error.message}`));
+            });
+            this.mic.once("exit", (code, signal) => {
+                clearTimeout(timer);
+                reject(new Error(`ffmpeg exited before audio started (${code ?? signal}).`));
+            });
+            this.mic.stdout.once("data", () => {
+                clearTimeout(timer);
+                resolve();
+            });
+        });
+        try {
+            await Promise.all([micStarted, this.#spawnPlayer()]);
+        } catch (error) {
+            this.stop();
+            throw error;
+        }
         this.mic.on("exit", (code, signal) => {
             if (!this.stopped) this.emit("exit", { code, signal });
-        });
-        this.#spawnPlayer();
-        await new Promise((resolve, reject) => {
-            this.mic.once("error", reject);
-            this.mic.stdout.once("data", resolve);
         });
         return { backend: "ffmpeg" };
     }
@@ -188,12 +209,21 @@ export class FfmpegAudio extends EventEmitter {
     }
 
     #spawnPlayer() {
-        this.player = spawn(
-            "ffplay",
+        const player = spawn(
+            this.ffplayCommand,
             ["-loglevel", "error", "-nodisp", "-fflags", "nobuffer", "-f", "s16le", "-ar", "24000", "-ch_layout", "mono", "-i", "-"],
             { stdio: ["pipe", "ignore", "ignore"] },
         );
-        this.player.stdin.on("error", () => {});
+        this.player = player;
+        player.stdin.on("error", () => {});
+        return new Promise((resolve, reject) => {
+            player.once("spawn", resolve);
+            player.on("error", (error) => {
+                if (this.player === player) this.player = null;
+                this.log(`ffplay: ${error.message}`);
+                reject(new Error(`ffplay could not start: ${error.message}`));
+            });
+        });
     }
 
     play(pcm) {
@@ -211,7 +241,7 @@ export class FfmpegAudio extends EventEmitter {
         this.playbackEndsAt = 0;
         clearTimeout(this.idleTimer);
         this.player?.kill("SIGKILL");
-        this.#spawnPlayer();
+        this.#spawnPlayer().catch(() => {});
         if (wasPlaying) this.emit("playback_idle", { flushed: true });
     }
 
