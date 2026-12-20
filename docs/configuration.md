@@ -8,7 +8,7 @@ file, or `XDG_CONFIG_HOME` to move the folder. Values you leave out use the defa
 | --- | --- | --- |
 | `endpoint` | none (required) | Foundry resource endpoint, such as `https://ais-talk-pilot-xxxx.openai.azure.com/`. `scripts/deploy-azure.sh` writes it. |
 | `deployment` | `gpt-live-1.2` | Name of the GPT-Live deployment. |
-| `voice` | `marin` | GPT-Live voice, for example `meridian`, `halo`, or `yaz`. |
+| `voice` | `marin` | GPT-Live voice. `/talk voice` lists the 38 voices your Azure deployment accepts and saves your pick here. |
 | `speechEagerness` | `medium` | How readily GPT-Live replies during a pause: `low`, `medium`, or `high`. |
 | `greeting` | `Listening.` | What GPT-Live says when the session starts. Set `""` for silence. |
 | `readout.mode` | `verbatim` | `verbatim`: Copilot's prose word for word, without code, diffs, commands, or URLs. `summary`: one or two sentences per reply. `off`: says that a reply arrived and reads questions only. |

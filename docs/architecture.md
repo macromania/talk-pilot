@@ -24,13 +24,23 @@
 4. "stop", "cancel" and "never mind" call `session.abort()` on the Copilot session. "continue"
    re-queues an interrupted read-out. Anything else is typed into the Copilot pane with
    `rex send` (text on stdin) and `rex send-key enter`, or sent with `session.send()` outside Rex.
-5. Copilot's `assistant.message_delta` events feed the read-out filter. Finished sentences
+5. A hand-off without new words is answered quietly with `session.thinking.append`: GPT-Live
+   often opens extra hand-offs right after one it already made, and answering those with
+   "say it again" made it ask the user to repeat a request already in the pane.
+6. Copilot's `assistant.message_delta` events feed the read-out filter. Finished sentences
    queue up and are sent to GPT-Live with `session.commentary.append`, tagged with the hand-off
    ID, one piece at a time. The next piece goes out only when playback has been quiet for
    500 ms and the user isn't talking, so an interruption can drop what hasn't been spoken.
-6. Tool starts are sent as `session.thinking.append`, so GPT-Live can answer "what are you
+   Each piece is checked against GPT-Live's output transcript (or, without one, the amount of
+   audio played). Sentences it skipped are sent again with `session.instructions.append`,
+   the documented way to get exact wording, up to three tries in all.
+7. Tool starts are sent as `session.thinking.append`, so GPT-Live can answer "what are you
    doing?" without saying them unprompted.
-7. `/shush` sends `session.close`, waits for `session.closed`, and stops the helper.
+8. `/shush`, or saying "shush" or "stop listening", sends `session.close`, waits for
+   `session.closed`, and stops the helper. The CLI holds slash commands until the agent's turn
+   ends, so the spoken form is the one that works while Copilot is busy.
+9. `/talk voice` saves the voice, then plays `voiceSample()` as the session greeting. During a
+   conversation the GPT-Live session restarts, because the voice is fixed at session start.
 
 ## Interruptions
 
@@ -71,6 +81,13 @@ These cost time to discover; keep them in mind when you change the code.
   GPT-Live says in its own words. Verbatim reading relies on the session instructions.
   `session.output_audio.fixture.play` plays exact audio, but it mutes the microphone while it
   plays, which would break interruptions.
+- **GPT-Live can accept commentary and not speak it.** With room sound on the microphone just
+  before a reply arrived, it acknowledged the reply and stayed silent for 40 seconds. In clean
+  tests both commentary and instructions were read word for word, so the fix is to check and
+  retry, not to switch channels.
+- **Azure accepts 38 of the 48 documented voices.** The newest ones (`yaz`, `orkun`, `aabha`,
+  `yomna`, `nader`, `senda`, `lino`, `sandeul`, `bailin`, `tanyang`) fail with
+  `invalid_voice_session_request`. `lib/voices.mjs` lists the accepted ones.
 - **Hand-offs carry no text.** `session.delegation.created` has only an ID and `offset_ms`;
   the request comes from `session.input_transcript.delta` fragments, which can arrive after the
   hand-off.
