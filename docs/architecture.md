@@ -1,0 +1,65 @@
+# Architecture
+
+## Pieces
+
+| Piece | File | Job |
+| --- | --- | --- |
+| Plugin manifest | `plugin.json` | Points Copilot CLI at `extensions/`. |
+| Extension | `extensions/talk-pilot/extension.mjs`, `extension.json` | Registers `/talk` and `/shush`. `extension.json` declares them, so the extension starts only when you run one. |
+| Controller | `extensions/talk-pilot/lib/controller.mjs` | Runs one conversation: audio, GPT-Live, hand-offs, read-out pacing, interruptions. |
+| GPT-Live client | `extensions/talk-pilot/lib/live-client.mjs` | WebSocket to `wss://<resource>.openai.azure.com/openai/v1/live/sessions` with an Entra bearer token from `az`. |
+| Read-out filter | `extensions/talk-pilot/lib/readout.mjs` | Turns streamed Markdown into speakable sentences and drops code, diffs, commands and URLs. |
+| Transcript tracker | `extensions/talk-pilot/lib/turns.mjs` | Rebuilds the user's request from transcript fragments when GPT-Live hands it over. |
+| Audio helper | `native/TalkPilotAudio.swift` | Echo-cancelled microphone capture, playback, and speech detection. |
+| Infrastructure | `infra/` | Foundry resource, Foundry project, `gpt-live-1.2` deployment, Foundry User role. |
+
+## Flow
+
+1. `/talk` loads the config, gets a token with `az account get-access-token --resource
+   https://cognitiveservices.azure.com`, starts the audio helper, and opens a GPT-Live session
+   with **client delegation**: GPT-Live does the talking and hands every real request to us.
+2. Microphone audio (PCM16, 24 kHz, mono) streams to GPT-Live in 50 ms batches.
+3. On `session.delegation.created`, the controller waits for the transcript to settle and takes
+   the user's words since the previous hand-off. The event itself carries no text.
+4. "stop", "cancel" and "never mind" call `session.abort()` on the Copilot session. "continue"
+   re-queues an interrupted read-out. Anything else is typed into the Copilot pane with
+   `rex send` (text on stdin) and `rex send-key enter`, or sent with `session.send()` outside Rex.
+5. Copilot's `assistant.message_delta` events feed the read-out filter. Finished sentences
+   queue up and are sent to GPT-Live with `session.commentary.append`, tagged with the hand-off
+   ID, one piece at a time. The next piece goes out only when playback has been quiet for
+   500 ms and the user isn't talking, so an interruption can drop what hasn't been spoken.
+6. Tool starts are sent as `session.thinking.append`, so GPT-Live can answer "what are you
+   doing?" without saying them unprompted.
+7. `/shush` sends `session.close`, waits for `session.closed`, and stops the helper.
+
+## Interruptions
+
+The helper runs speech detection on the echo-cancelled microphone signal. When you start
+talking while audio is playing, it drops its playback queue itself (about 10 ms) and reports
+`barge_in`. The controller then mutes late audio for 350 ms and moves the unspoken read-out to
+a remainder that "continue" can resume. GPT-Live stops talking on its own because it hears you.
+
+## Findings
+
+These cost time to discover; keep them in mind when you change the code.
+
+- **Voice processing on macOS fails with -10875 by default.** With
+  `setVoiceProcessingEnabled(true)`, `AVAudioEngine.start()` fails in `kAUInitialize` of the
+  output node as soon as a player node feeds the main mixer. Connecting the main mixer to the
+  output node with a **mono** format at the hardware rate fixes it. The input node then reports
+  9 channels at 48 kHz; the cleaned voice is channel 0 (`converter.channelMap = [0]`).
+- **Echo cancellation is effective.** A tone played by the helper came back at about -82 dBFS
+  with voice processing on, and -31 dBFS without it (enough to trigger a false interruption).
+  Speech from another app during playback still triggers `barge_in`.
+- **Node's built-in `WebSocket` drops the `Authorization` header**, so the handshake fails with
+  401. The `ws` package sends it; it is vendored in `extensions/talk-pilot/vendor/ws` because
+  plugins install by cloning, without `npm install`.
+- **Azure's GPT-Live session config is strict** and rejects unknown fields. Optional fields
+  (`input`, `speech_eagerness`) are sent only when set.
+- **Commentary may be paraphrased.** `session.commentary.append` is designed for results that
+  GPT-Live says in its own words. Verbatim reading relies on the session instructions.
+  `session.output_audio.fixture.play` plays exact audio, but it mutes the microphone while it
+  plays, which would break interruptions.
+- **Hand-offs carry no text.** `session.delegation.created` has only an ID and `offset_ms`;
+  the request comes from `session.input_transcript.delta` fragments, which can arrive after the
+  hand-off.

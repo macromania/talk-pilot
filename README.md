@@ -1,0 +1,100 @@
+# talk-pilot
+
+Talk to GitHub Copilot CLI instead of typing, and listen to its replies instead of reading them.
+
+talk-pilot is a Copilot CLI plugin. `/talk` opens a voice conversation with **GPT-Live** on your
+own Azure resource, signed in with your current `az login`. When you ask for something, it types
+your words into the Copilot pane through Rex and presses Enter. While Copilot
+streams its answer, GPT-Live reads it aloud. Talk over it to interrupt. `/shush` ends the
+conversation.
+
+```
+you ──mic──► echo-cancelling audio helper ──► GPT-Live (Azure) ──► speakers
+                                                   │ hand-off
+                                                   ▼
+                          rex send → Copilot pane → streamed reply
+                                                   │ prose only, no code
+                                                   ▼
+                                   GPT-Live reads it aloud
+```
+
+## What you can say
+
+| Say | What happens |
+| --- | --- |
+| Any request, for example "run the unit tests" | Typed into the Copilot pane and sent. The reply is read aloud. |
+| Anything while it reads | Reading stops at once, and GPT-Live listens. |
+| "continue" or "go on" | Reading resumes where you interrupted it. |
+| "stop", "cancel", or "never mind" | Copilot's current turn is cancelled. |
+| "slower", "shorter", "repeat that" | GPT-Live adjusts how it speaks. |
+
+The read-out is a transcript of Copilot's prose. Code blocks, diffs, shell commands, URLs and
+Markdown syntax are skipped; they stay on screen.
+
+## Requirements
+
+- macOS on Apple silicon, with Xcode or the Command Line Tools (`xcrun swiftc`). The audio
+  helper is built from source on first use.
+- GitHub Copilot CLI with extensions on: run `/settings experimental on` once.
+- An Azure subscription and `az login`. API keys are not used.
+- Rex to type requests into the pane. Outside Rex, requests are sent to the
+  session directly.
+
+## Set up
+
+1. Create the Azure resources: a Foundry resource with a `talk-pilot` project, a `gpt-live-1.2`
+   deployment, and the Foundry User role for your account.
+
+   ```sh
+   scripts/deploy-azure.sh what-if   # preview
+   scripts/deploy-azure.sh           # deploy and write ~/.config/talk-pilot/config.json
+   ```
+
+2. Install the plugin:
+
+   ```sh
+   copilot plugin install macromania/talk-pilot
+   ```
+
+3. In a Copilot CLI session, run `/talk`. The first run builds the audio helper, which takes a
+   few seconds. macOS asks once to let your terminal app use the microphone.
+
+Laptop speakers work: the audio helper cancels the echo of GPT-Live's voice, so it doesn't hear
+itself. Headphones work too.
+
+## Configure
+
+Settings live in `~/.config/talk-pilot/config.json`. The deploy script writes `endpoint` and
+`deployment`; everything else is optional. See [docs/configuration.md](docs/configuration.md).
+
+```json
+{
+  "endpoint": "https://ais-talk-pilot-xxxx.openai.azure.com/",
+  "deployment": "gpt-live-1.2",
+  "readout": { "mode": "verbatim" }
+}
+```
+
+`readout.mode` is `verbatim` (default, word for word without code), `summary` (one or two
+sentences per reply), or `off` (only says that a reply arrived, and reads questions).
+
+## Cost
+
+GPT-Live on Azure bills per minute of an open session: about $0.05 a minute while talking and
+$0.02 a minute idle. Copilot's own work uses your Copilot plan as usual. Run `/shush` when you
+are done.
+
+## Develop
+
+```sh
+npm test                 # unit tests
+npm run build:native     # compile the audio helper to native/.build/
+npm run lint:bicep       # lint and build the Bicep
+npm run smoke:live       # real GPT-Live session with synthetic speech
+```
+
+[docs/architecture.md](docs/architecture.md) explains how the pieces fit and why.
+
+## License
+
+MIT

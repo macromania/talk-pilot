@@ -1,0 +1,42 @@
+# AGENTS.md
+
+talk-pilot is a GitHub Copilot CLI plugin for voice conversations through GPT-Live on Azure.
+This file is a map. Details live in `docs/`.
+
+## Where things are
+
+- `plugin.json`: plugin manifest. `extensions/` holds the extension.
+- `extensions/talk-pilot/extension.mjs`: registers `/talk` and `/shush`. Command metadata comes
+  from `extension.json`; keep both in sync by editing only `extension.json`.
+- `extensions/talk-pilot/lib/`: controller and helpers. Start with `controller.mjs`.
+- `extensions/talk-pilot/vendor/ws/`: vendored `ws` 8.x. Plugins install without
+  `npm install`, so runtime code has no other dependencies.
+- `native/TalkPilotAudio.swift`: echo-cancelling audio helper, built on first `/talk`.
+- `infra/`: Bicep for the Foundry resource, project, deployment and role.
+- `scripts/deploy-azure.sh`: what-if and deploy; writes `~/.config/talk-pilot/config.json`.
+- `scripts/smoke-live.mjs`: real GPT-Live session with synthetic speech.
+- `test/`: unit tests, `node:test`.
+
+## Docs
+
+- `docs/architecture.md`: flow, interruptions, and findings (read before changing audio or
+  GPT-Live code).
+- `docs/configuration.md`: every setting.
+
+## Commands
+
+```sh
+npm test                 # unit tests
+npm run build:native     # compile the audio helper
+npm run lint:bicep       # bicep lint + build
+npm run smoke:live       # needs a deployment and az login
+```
+
+## Rules
+
+- Never write to stdout in the extension; it carries JSON-RPC. Use `session.log()` or
+  `console.error` (extension log).
+- Keep runtime code free of new dependencies.
+- GPT-Live appends (`commentary`, `thinking`, `instructions`) take at most 500 tokens.
+- Azure rejects unknown session fields; add new ones only when set.
+- Test behavior through `TalkController` with the fakes in `test/controller.test.mjs`.
