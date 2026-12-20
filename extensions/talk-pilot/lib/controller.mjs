@@ -17,6 +17,7 @@ const BARGE_IN_MUTE_MS = 350;
 const SUMMARY_MAX_CHARS = 1600;
 const USER_GAP_MS = 800;
 const MAX_READ_ATTEMPTS = 3;
+const RECENT_DELIVERY_MS = 60_000;
 
 const DEFAULT_TIMING = Object.freeze({
     // Playback quiet this long means GPT-Live finished a piece.
@@ -78,6 +79,7 @@ export class TalkController {
         this.inFlight = null;
         this.currentDelegation = null;
         this.lastDelivered = null;
+        this.lastDeliveredAt = 0;
         this.playbackActive = false;
         this.userSpeaking = false;
         this.userStoppedAt = 0;
@@ -348,7 +350,14 @@ export class TalkController {
         const text = this.tracker.takeRequest(event.offset_ms);
         this.#debug(`delegation ${id} at ${event.offset_ms}: "${text}"`);
         if (!text) {
-            this.live?.commentary("The request wasn't heard clearly. Ask the user to say it again.", id);
+            // GPT-Live often opens extra hand-offs for a request it already handed over.
+            const recent = Date.now() - this.lastDeliveredAt < RECENT_DELIVERY_MS;
+            this.live?.thinking(
+                recent
+                    ? "No new words with this hand-off. The user's last request already reached the agent, which is working on it. Don't ask the user to repeat it."
+                    : "No words reached the agent with this hand-off. Ask the user to repeat only if they clearly asked for something new.",
+                id,
+            );
             return;
         }
         if (isStopIntent(text)) {
@@ -373,6 +382,7 @@ export class TalkController {
         this.currentDelegation = id;
         const line = toComposerLine(text);
         this.lastDelivered = line;
+        this.lastDeliveredAt = Date.now();
         await this.#deliver(line);
         if (this.run !== run) return;
         this.live?.thinking(`Sent to the coding agent: "${line}". Its reply arrives as commentary.`, id);

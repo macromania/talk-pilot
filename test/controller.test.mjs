@@ -359,3 +359,16 @@ test("a fully spoken reply is not repeated", async () => {
     assert.equal(controller.inFlight, null);
     await controller.stop();
 });
+
+test("an extra hand-off without words doesn't make GPT-Live ask the user to repeat", async () => {
+    const { controller, live, typed } = await startedController();
+    handOff(live, "add the manifest", 2000);
+    await until(() => typed.length === 1);
+    live.server({ type: "session.delegation.created", offset_ms: 2600, delegation: { id: "extra", target: "client" } });
+    await until(() => live.sent.some((e) => e.delegationId === "extra"));
+    const reply = live.sent.find((e) => e.delegationId === "extra");
+    assert.equal(reply.type, "thinking");
+    assert.match(reply.content, /Don't ask the user to repeat/);
+    assert.equal(typed.length, 1);
+    await controller.stop();
+});
