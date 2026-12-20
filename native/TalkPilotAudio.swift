@@ -6,6 +6,7 @@
 //        helper plays is removed from the microphone signal.
 // stderr one JSON object per line: ready, speech_start, speech_stop, barge_in,
 //        playback_start, playback_idle, error, restart_needed.
+// --no-mic plays audio only and never opens the microphone.
 
 import AVFoundation
 import Foundation
@@ -13,6 +14,7 @@ import Foundation
 signal(SIGPIPE, SIG_IGN)
 
 struct Options {
+    var microphone = true
     var echoCancellation = true
     var bargeIn = true
     var bargeInDb: Float = -38
@@ -24,6 +26,9 @@ func parseOptions() -> Options {
     while let arg = args.next() {
         switch arg {
         case "--no-aec": options.echoCancellation = false
+        case "--no-mic":
+            options.microphone = false
+            options.echoCancellation = false
         case "--no-barge-in": options.bargeIn = false
         case "--barge-in-db":
             if let value = args.next(), let db = Float(value) { options.bargeInDb = db }
@@ -136,9 +141,10 @@ final class Playback {
 
 let options = parseOptions()
 let engine = AVAudioEngine()
-let input = engine.inputNode
+// Touching inputNode opens the microphone, so playback-only mode never does.
+let input: AVAudioInputNode? = options.microphone ? engine.inputNode : nil
 
-if options.echoCancellation {
+if options.echoCancellation, let input {
     do {
         try input.setVoiceProcessingEnabled(true)
     } catch {
@@ -161,55 +167,64 @@ if options.echoCancellation {
     engine.connect(engine.mainMixerNode, to: engine.outputNode, format: mono)
 }
 
-let inputFormat = input.outputFormat(forBus: 0)
-guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
-    fail("No microphone input. Allow microphone access for your terminal app in System Settings > Privacy & Security > Microphone.", code: 3)
-}
-let micFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 24000, channels: 1, interleaved: true)!
-guard let converter = AVAudioConverter(from: inputFormat, to: micFormat) else {
-    fail("Can't convert microphone audio from \(inputFormat).", code: 3)
-}
-// Voice processing puts the cleaned voice on the first channel.
-converter.channelMap = [0]
+var readyFields: [String: Any] = [
+    "event": "ready",
+    "microphone": options.microphone,
+    "echoCancellation": options.echoCancellation,
+]
+if let input {
+    let inputFormat = input.outputFormat(forBus: 0)
+    guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
+        fail("No microphone input. Allow microphone access for your terminal app in System Settings > Privacy & Security > Microphone.", code: 3)
+    }
+    let micFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 24000, channels: 1, interleaved: true)!
+    guard let converter = AVAudioConverter(from: inputFormat, to: micFormat) else {
+        fail("Can't convert microphone audio from \(inputFormat).", code: 3)
+    }
+    // Voice processing puts the cleaned voice on the first channel.
+    converter.channelMap = [0]
 
-var activity = VoiceActivity(thresholdDb: options.bargeInDb)
-input.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { buffer, _ in
-    let ratio = micFormat.sampleRate / inputFormat.sampleRate
-    let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio + 64)
-    guard let converted = AVAudioPCMBuffer(pcmFormat: micFormat, frameCapacity: capacity) else { return }
-    var supplied = false
-    var conversionError: NSError?
-    let status = converter.convert(to: converted, error: &conversionError) { _, inputStatus in
-        if supplied {
-            inputStatus.pointee = .noDataNow
-            return nil
+    var activity = VoiceActivity(thresholdDb: options.bargeInDb)
+    input.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { buffer, _ in
+        let ratio = micFormat.sampleRate / inputFormat.sampleRate
+        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio + 64)
+        guard let converted = AVAudioPCMBuffer(pcmFormat: micFormat, frameCapacity: capacity) else { return }
+        var supplied = false
+        var conversionError: NSError?
+        let status = converter.convert(to: converted, error: &conversionError) { _, inputStatus in
+            if supplied {
+                inputStatus.pointee = .noDataNow
+                return nil
+            }
+            supplied = true
+            inputStatus.pointee = .haveData
+            return buffer
         }
-        supplied = true
-        inputStatus.pointee = .haveData
-        return buffer
-    }
-    guard status != .error, converted.frameLength > 0, let samples = converted.int16ChannelData?[0] else { return }
-    let count = Int(converted.frameLength)
-    if !writeAll(STDOUT_FILENO, samples, count * 2) { exit(0) }
+        guard status != .error, converted.frameLength > 0, let samples = converted.int16ChannelData?[0] else { return }
+        let count = Int(converted.frameLength)
+        if !writeAll(STDOUT_FILENO, samples, count * 2) { exit(0) }
 
-    var sum: Float = 0
-    for index in 0..<count {
-        let value = Float(samples[index]) / 32768
-        sum += value * value
-    }
-    let db = 10 * log10(max(sum / Float(count), 1e-10))
-    switch activity.step(db: db) {
-    case .started(let level):
-        emit(["event": "speech_start", "db": Double(level)])
-        if options.bargeIn && playback.isPlaying {
-            playback.flush()
-            emit(["event": "barge_in"])
+        var sum: Float = 0
+        for index in 0..<count {
+            let value = Float(samples[index]) / 32768
+            sum += value * value
         }
-    case .stopped:
-        emit(["event": "speech_stop"])
-    case nil:
-        break
+        let db = 10 * log10(max(sum / Float(count), 1e-10))
+        switch activity.step(db: db) {
+        case .started(let level):
+            emit(["event": "speech_start", "db": Double(level)])
+            if options.bargeIn && playback.isPlaying {
+                playback.flush()
+                emit(["event": "barge_in"])
+            }
+        case .stopped:
+            emit(["event": "speech_stop"])
+        case nil:
+            break
+        }
     }
+    readyFields["inputRate"] = inputFormat.sampleRate
+    readyFields["inputChannels"] = Int(inputFormat.channelCount)
 }
 
 NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { _ in
@@ -224,12 +239,7 @@ do {
     fail("Could not start audio: \(error.localizedDescription)", code: 4)
 }
 playback.player.play()
-emit([
-    "event": "ready",
-    "inputRate": inputFormat.sampleRate,
-    "inputChannels": Int(inputFormat.channelCount),
-    "echoCancellation": options.echoCancellation,
-])
+emit(readyFields)
 
 func readExactly(_ count: Int) -> Data? {
     var data = Data()

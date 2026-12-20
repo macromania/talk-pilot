@@ -50,13 +50,15 @@ export class EnergyDetector {
  * Emits mic, speech_start, speech_stop, barge_in, playback_start, playback_idle, exit.
  */
 export class NativeAudio extends EventEmitter {
-    constructor({ binary, echoCancellation = true, bargeInDb = -38, log = () => {} }) {
+    constructor({ binary, echoCancellation = true, bargeInDb = -38, microphone = true, log = () => {} }) {
         super();
         this.binary = binary;
-        this.args = [...(echoCancellation ? [] : ["--no-aec"]), "--barge-in-db", String(bargeInDb)];
+        this.args = microphone
+            ? [...(echoCancellation ? [] : ["--no-aec"]), "--barge-in-db", String(bargeInDb)]
+            : ["--no-mic"];
         this.log = log;
         this.child = null;
-        this.echoCancelled = echoCancellation;
+        this.echoCancelled = microphone && echoCancellation;
     }
 
     start(timeoutMs = 15_000) {
