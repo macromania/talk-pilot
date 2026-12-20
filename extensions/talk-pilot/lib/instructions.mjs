@@ -51,3 +51,8 @@ export function greetingInput(config) {
         },
     ];
 }
+
+/** Asks GPT-Live to read text it skipped. Instructions are the documented way to get exact wording. */
+export function readAloudInstruction(text) {
+    return `Read this reply from the coding agent aloud now, word for word, without adding anything. Then stop and listen: "${text}"`;
+}

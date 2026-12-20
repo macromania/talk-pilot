@@ -40,6 +40,9 @@ class FakeLive extends EventEmitter {
     thinking(content, delegationId) {
         this.sent.push({ type: "thinking", content, delegationId });
     }
+    instructions(content, delegationId) {
+        this.sent.push({ type: "instructions", content, delegationId });
+    }
     async close() {
         this.closed = true;
         if (FakeLive.closeDelayMs) await sleep(FakeLive.closeDelayMs);
@@ -99,7 +102,7 @@ function fakeSession() {
     };
 }
 
-async function startedController({ rexBlock = "block:test" } = {}) {
+async function startedController({ rexBlock = "block:test", timing = {} } = {}) {
     const dir = mkdtempSync(join(tmpdir(), "talk-pilot-"));
     const configFile = join(dir, "config.json");
     writeFileSync(configFile, JSON.stringify({ endpoint: "https://res.openai.azure.com/", greeting: "" }));
@@ -116,6 +119,7 @@ async function startedController({ rexBlock = "block:test" } = {}) {
             LiveClient: FakeLive,
             typeIntoPane: async (text, options) => typed.push({ text, block: options.block }),
         },
+        timing,
     });
     await controller.start();
     assert.equal(controller.state, "running", session.logs.join("\n"));
@@ -313,4 +317,45 @@ test("debug writes hand-offs and read-out to the debug log", async () => {
     assert.match(log, /heard: "list the files"/);
     assert.match(log, /deliver via rex: "list the files"/);
     assert.match(log, /read-out: "Two files\."/);
+});
+
+const fast = { spokenIdleMs: 50, retryAfterMs: 300, previewMaxMs: 3000 };
+const sent = (live, type) => live.sent.filter((e) => e.type === type);
+
+function speak(live, audio, text) {
+    live.server({ type: "session.output_audio.delta", delta: Buffer.alloc(9600).toString("base64") });
+    audio.emit("playback_start");
+    if (text) live.server({ type: "session.output_transcript.delta", delta: text });
+    audio.emit("playback_idle");
+}
+
+test("a reply GPT-Live doesn't start reading is asked for again, word for word", async () => {
+    const { controller, live, session } = await startedController({ timing: fast });
+    session.fire("assistant.message", { data: { messageId: "m1", content: "All tests pass." } });
+    await until(() => sent(live, "instructions").length === 1);
+    assert.match(sent(live, "instructions")[0].content, /word for word.*"All tests pass\."/);
+    await controller.stop();
+});
+
+test("only the sentences GPT-Live left out are asked for again", async () => {
+    const { controller, live, session, audio } = await startedController({ timing: fast });
+    session.fire("assistant.message", {
+        data: { messageId: "m1", content: "I'll add the manifest. Your question is answered at the end. First, the format." },
+    });
+    await until(() => sent(live, "commentary").length === 1);
+    speak(live, audio, "I'll add the manifest.");
+    await until(() => sent(live, "instructions").length === 1);
+    assert.match(sent(live, "instructions")[0].content, /"Your question is answered at the end\. First, the format\."$/);
+    await controller.stop();
+});
+
+test("a fully spoken reply is not repeated", async () => {
+    const { controller, live, session, audio } = await startedController({ timing: fast });
+    session.fire("assistant.message", { data: { messageId: "m1", content: "Two files. Both are text." } });
+    await until(() => sent(live, "commentary").length === 1);
+    speak(live, audio, "Two files. Both are text.");
+    await sleep(600);
+    assert.equal(sent(live, "instructions").length, 0);
+    assert.equal(controller.inFlight, null);
+    await controller.stop();
 });

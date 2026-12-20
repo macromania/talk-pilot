@@ -3,20 +3,27 @@ import { dirname, join } from "node:path";
 import { FfmpegAudio, NativeAudio } from "./audio.mjs";
 import { getAzureToken } from "./azure-token.mjs";
 import { debugLogPath, liveSessionsUrl, loadConfig } from "./config.mjs";
-import { buildInstructions, greetingInput } from "./instructions.mjs";
+import { buildInstructions, greetingInput, readAloudInstruction } from "./instructions.mjs";
 import { isContinueIntent, isStopIntent, toComposerLine } from "./intent.mjs";
 import { LiveClient } from "./live-client.mjs";
 import { ensureNativeHelper } from "./native-build.mjs";
-import { ReadoutChunker, speakableText } from "./readout.mjs";
+import { ReadoutChunker, speakableText, splitSentences, unspokenSentences } from "./readout.mjs";
 import { currentRexBlock, typeIntoPane } from "./rex.mjs";
 import { TranscriptTracker } from "./turns.mjs";
 
 const MIC_BATCH_BYTES = 2400;
 const PUMP_INTERVAL_MS = 150;
-const SPOKEN_IDLE_MS = 500;
-const NO_SPEECH_TIMEOUT_MS = 10_000;
 const BARGE_IN_MUTE_MS = 350;
 const SUMMARY_MAX_CHARS = 1600;
+const USER_GAP_MS = 800;
+const MAX_READ_ATTEMPTS = 3;
+
+const DEFAULT_TIMING = Object.freeze({
+    // Playback quiet this long means GPT-Live finished a piece.
+    spokenIdleMs: 500,
+    // No speech this long after sending a piece means GPT-Live skipped it.
+    retryAfterMs: 4000,
+});
 
 /** GPT-Live session settings. Azure validates the session strictly, so optional fields are sent only when set. */
 export function sessionConfig(config) {
@@ -42,8 +49,9 @@ function chunkWhole(markdown, maxChars) {
  * Copilot pane, Copilot's streamed reply back to GPT-Live to be read aloud.
  */
 export class TalkController {
-    constructor({ session, pluginRoot, env = process.env, deps = {} }) {
+    constructor({ session, pluginRoot, env = process.env, deps = {}, timing = {} }) {
         this.session = session;
+        this.timing = { ...DEFAULT_TIMING, ...timing };
         this.pluginRoot = pluginRoot;
         this.env = env;
         this.deps = { getAzureToken, ensureNativeHelper, typeIntoPane, LiveClient, NativeAudio, FfmpegAudio, ...deps };
@@ -285,9 +293,13 @@ export class TalkController {
         switch (event.type) {
             case "session.output_audio.delta": {
                 const now = Date.now();
+                const pcm = Buffer.from(event.delta, "base64");
                 this.lastAudioAt = now;
-                if (this.inFlight) this.inFlight.gotAudio = true;
-                if (now >= this.mutedUntil) this.audio?.play(Buffer.from(event.delta, "base64"));
+                if (this.inFlight) {
+                    this.inFlight.gotAudio = true;
+                    this.inFlight.audioMs += pcm.length / 48;
+                }
+                if (now >= this.mutedUntil) this.audio?.play(pcm);
                 break;
             }
             case "session.input_transcript.delta":
@@ -302,6 +314,7 @@ export class TalkController {
                 break;
             case "session.output_transcript.delta":
                 this.#debug(`said: ${JSON.stringify(event.delta)}`);
+                if (this.inFlight) this.inFlight.said += event.delta;
                 break;
             case "session.usage.updated":
                 break;
@@ -423,21 +436,53 @@ export class TalkController {
     }
 
     #pump() {
-        if (!this.live?.started || this.queue.length === 0) return;
+        if (!this.live?.started) return;
         const now = Date.now();
-        if (this.inFlight) {
-            const { sentAt, gotAudio } = this.inFlight;
-            const quiet = !this.playbackActive && now - this.lastAudioAt > SPOKEN_IDLE_MS;
-            if (gotAudio ? quiet : now - sentAt > NO_SPEECH_TIMEOUT_MS) this.inFlight = null;
-            else return;
-        }
-        if (this.userSpeaking || now - this.userStoppedAt < 800) return;
+        if (this.inFlight && !this.#settle(now)) return;
+        const gptQuiet = !this.playbackActive && now - this.lastAudioAt > this.timing.spokenIdleMs;
+        if (!this.queue.length || !gptQuiet || this.userSpeaking || now - this.userStoppedAt < USER_GAP_MS) return;
         const max = this.config.readout.maxChunkChars;
         let content = this.queue.shift();
         while (this.queue.length && content.length + 1 + this.queue[0].length <= max) content += ` ${this.queue.shift()}`;
         this.live.commentary(content, this.currentDelegation);
         this.#debug(`read-out: ${JSON.stringify(content)}`);
-        this.inFlight = { sentAt: now, gotAudio: false, content };
+        this.inFlight = this.#flight(content, 1, now);
+    }
+
+    #flight(content, attempt, now) {
+        return { content, sentences: splitSentences(content), attempt, sentAt: now, gotAudio: false, audioMs: 0, said: "" };
+    }
+
+    /**
+     * Checks the piece GPT-Live is reading against what it actually said, and asks again for
+     * anything it skipped. Returns true when nothing is in flight anymore.
+     */
+    #settle(now) {
+        const flight = this.inFlight;
+        const quiet = !this.playbackActive && now - this.lastAudioAt > this.timing.spokenIdleMs;
+        if (flight.gotAudio && !quiet) return false;
+        if (!flight.gotAudio && now - flight.sentAt < this.timing.retryAfterMs) return false;
+        const verbatim = this.config.readout.mode === "verbatim";
+        let missing = [];
+        if (!flight.gotAudio) missing = flight.sentences;
+        else if (verbatim) missing = unspokenSentences(flight.sentences, flight.said, flight.audioMs);
+        if (!missing.length) {
+            this.inFlight = null;
+            return true;
+        }
+        if (this.userSpeaking) return false;
+        if (flight.attempt >= MAX_READ_ATTEMPTS) {
+            this.#debug(`read-out gave up: ${JSON.stringify(missing.join(" "))}`);
+            this.#log("GPT-Live skipped part of a reply; it's on screen.", "warning");
+            this.inFlight = null;
+            return true;
+        }
+        const text = missing.join(" ");
+        if (verbatim) this.live.instructions(readAloudInstruction(text), null);
+        else this.live.commentary(text, this.currentDelegation);
+        this.#debug(`read-out retry ${flight.attempt + 1}: ${JSON.stringify(text)}`);
+        this.inFlight = this.#flight(text, flight.attempt + 1, now);
+        return false;
     }
 
     #interruptReadout(reason) {
@@ -445,7 +490,9 @@ export class TalkController {
         this.#debug(`read-out interrupted (${reason})`);
         this.mutedUntil = Date.now() + BARGE_IN_MUTE_MS;
         this.audio?.flush();
-        this.remainder = [...this.remainder, ...(this.inFlight ? [this.inFlight.content] : []), ...this.queue];
+        const flight = this.inFlight;
+        const unspoken = flight ? unspokenSentences(flight.sentences, flight.said, flight.audioMs) : [];
+        this.remainder = [...this.remainder, ...(unspoken.length ? [unspoken.join(" ")] : []), ...this.queue];
         this.queue = [];
         this.inFlight = null;
         this.paused = true;

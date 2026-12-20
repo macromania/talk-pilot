@@ -222,3 +222,51 @@ export class ReadoutChunker {
         if (text) out.push(...splitLong(text, this.maxChars));
     }
 }
+
+/** Splits speakable text into sentences. */
+export function splitSentences(text) {
+    const sentences = [];
+    let start = 0;
+    for (const match of `${text} `.matchAll(SENTENCE_END)) {
+        const end = match.index + match[0].length;
+        sentences.push(text.slice(start, end).trim());
+        start = end;
+    }
+    sentences.push(text.slice(start).trim());
+    return sentences.filter(Boolean);
+}
+
+const words = (text) =>
+    text
+        .toLowerCase()
+        .normalize("NFKD")
+        .replace(/[^\p{L}\p{N}\s]/gu, " ")
+        .split(/\s+/)
+        .filter((word) => word.length > 1);
+
+const MS_PER_WORD = 300;
+
+/**
+ * Returns the sentences GPT-Live left out, judged from its output transcript. A sentence
+ * counts as spoken when most of its words were said. Without a transcript, the amount of
+ * audio played decides how many sentences were covered.
+ */
+export function unspokenSentences(sentences, said, audioMs = 0) {
+    if (said.trim()) {
+        const heard = new Set(words(said));
+        return sentences.filter((sentence) => {
+            const expected = words(sentence);
+            return expected.length > 0 && expected.filter((word) => heard.has(word)).length / expected.length < 0.6;
+        });
+    }
+    let budget = audioMs;
+    return sentences.filter((sentence) => {
+        const needed = words(sentence).length * MS_PER_WORD;
+        if (budget >= needed * 0.7) {
+            budget -= needed;
+            return false;
+        }
+        budget = 0;
+        return true;
+    });
+}
