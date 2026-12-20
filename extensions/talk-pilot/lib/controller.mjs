@@ -147,7 +147,8 @@ export class TalkController {
             return;
         }
         const usage = await this.#teardown();
-        const minutes = usage?.duration_ms ? ` after ${(usage.duration_ms / 60000).toFixed(1)} min` : "";
+        const seconds = usage?.seconds ?? (usage?.duration_ms ? usage.duration_ms / 1000 : 0);
+        const minutes = seconds ? ` after ${(seconds / 60).toFixed(1)} min` : "";
         await this.#log(`${reason}${minutes}.`);
     }
 

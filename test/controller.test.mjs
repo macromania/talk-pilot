@@ -43,7 +43,7 @@ class FakeLive extends EventEmitter {
     async close() {
         this.closed = true;
         if (FakeLive.closeDelayMs) await sleep(FakeLive.closeDelayMs);
-        return { duration_ms: 60000 };
+        return { seconds: 60 };
     }
     server(event) {
         this.emit("event", event);
