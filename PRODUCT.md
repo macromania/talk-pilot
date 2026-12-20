@@ -33,7 +33,9 @@ a new agent, and it listens while it speaks.
   speakers or headphones.
 - Signs in with the user's `az login`; deploys a Foundry resource, project and `gpt-live-1.2`
   deployment with Bicep.
-- Commands: `/talk`, `/talk-voice`, `/shush`; spoken "stop", "continue", "shush".
+- Commands: `/talk`, `/talk-voice`, `/shush`; spoken "stop", "continue", "shush"; a macOS menu
+  bar menu with Mute microphone, Stop speaking, Continue reading, Change voice and End
+  conversation.
 - Shared on GitHub (README, social preview card) and in social posts linking to the repo.
 
 ## Capabilities and Constraints
@@ -54,11 +56,13 @@ a new agent, and it listens while it speaks.
 ## Evidence on Hand
 
 - Working plugin, tests, CI, and live checks against Azure in the repository.
-- No users, testimonials, press, benchmarks or screenshots yet; do not invent any.
+- One real screenshot: the menu bar menu (`assets/screenshots/menu-bar.png`).
+- No users, testimonials, press or benchmarks yet; do not invent any.
 
 ## Product Principles
 
 - Voice first: everything a user does by voice must work without looking at the screen.
 - Copilot's words, not a paraphrase: read the agent's reply faithfully; summaries are opt-in.
-- Interruptible: the user can always talk over it, stop it, or end it.
+- Interruptible: the user can always talk over it, stop it, or end it, and none of these cancels
+  Copilot's work.
 - Own your stack: runs on the user's Azure with their own sign-in, no shared keys.

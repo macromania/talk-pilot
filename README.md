@@ -5,9 +5,9 @@ Talk to GitHub Copilot CLI instead of typing, and listen to its replies instead 
 talk-pilot is a Copilot CLI plugin. `/talk` opens a voice conversation with **GPT-Live** on your
 own Azure resource, signed in with your current `az login`. When you ask for something, it types
 your words into the Copilot pane through [Rex](https://www.superlogical.com/rex/docs/what-is-rex)
-and presses Enter. While Copilot
-streams its answer, GPT-Live reads it aloud. Talk over it to interrupt. `/shush` ends the
-conversation.
+and presses Enter. While Copilot streams its answer, GPT-Live reads it aloud. Talk over it to
+interrupt, or use the menu bar icon to mute your microphone or stop the voice. Copilot keeps
+working either way. `/shush` ends the conversation.
 
 ```
 you ──mic──► echo-cancelling audio helper ──► GPT-Live (Azure) ──► speakers
@@ -51,6 +51,8 @@ in the CLI.
 While `/talk` is on, a talk-pilot icon sits in the macOS menu bar. Its traces move while
 GPT-Live speaks, and a slash crosses it while the microphone is muted.
 
+<img src="assets/screenshots/menu-bar.png" alt="The talk-pilot menu while GPT-Live speaks: Mute microphone, Stop speaking, Continue reading (dimmed, nothing to continue), Change voice (marin)…, End conversation" width="172">
+
 | Menu item | What it does |
 | --- | --- |
 | Mute microphone | GPT-Live hears silence until you unmute. Talking no longer interrupts the read-out. |
@@ -90,7 +92,8 @@ Set `menuBar` to `false` in the config to hide the icon.
    Update later with `copilot plugin update talk-pilot`.
 
 3. In a Copilot CLI session, run `/talk`. The first run builds the audio helper, which takes a
-   few seconds. macOS asks once to let your terminal app use the microphone.
+   few seconds. macOS asks once to let your terminal app use the microphone. The talk-pilot icon
+   appears in the menu bar while it listens.
 
 Laptop speakers work: the audio helper cancels the echo of GPT-Live's voice, so it doesn't hear
 itself. Headphones work too.
@@ -117,7 +120,7 @@ sentences per reply), or `off` (only says that a reply arrived, and reads questi
   and audio from other apps: echo cancellation removes only talk-pilot's own voice. Requests
   are typed into whatever the Copilot pane shows, including an open question or approval
   prompt. With `--allow-all` or `--yolo`, Copilot carries them out without asking. Say "shush"
-  when you step away.
+  or mute the microphone from the menu bar when you step away.
 - **What goes to Azure:** your microphone audio while `/talk` is on, and Copilot's replies
   without code blocks, diffs, commands and URLs, so GPT-Live can read them. Replies can still
   quote your files in prose. Sessions aren't stored.
@@ -129,8 +132,9 @@ sentences per reply), or `off` (only says that a reply arrived, and reads questi
 ## Cost
 
 GPT-Live on Azure bills per minute of an open session: about $0.05 a minute while talking and
-$0.02 a minute idle. Copilot's own work uses your Copilot plan as usual. Run `/shush` when you
-are done.
+$0.02 a minute idle. Copilot's own work uses your Copilot plan as usual. A muted microphone
+keeps the session open, so it still bills. When you are done, say "shush" or choose End
+conversation in the menu bar.
 
 ## Develop
 
@@ -139,6 +143,7 @@ npm test                 # unit tests
 npm run build:native     # compile the audio helper to native/.build/
 npm run lint:bicep       # lint and build the Bicep
 npm run smoke:live       # real GPT-Live session with synthetic speech
+npm run render:brand     # re-render the README header and social card from assets/brand/src/
 ```
 
 [docs/architecture.md](docs/architecture.md) explains how the pieces fit and why.
