@@ -18,6 +18,7 @@ file, or `XDG_CONFIG_HOME` to move the folder. Values you leave out use the defa
 | `audio.echoCancellation` | `true` | Turns the helper's echo cancellation on or off. |
 | `audio.bargeInDb` | `-38` | Microphone level, in dBFS, that counts as you starting to talk. Raise it, for example to `-32`, if background noise interrupts the read-out. |
 | `audio.inputDevice` | `:0` | Microphone for the `ffmpeg` backend, in `ffmpeg -f avfoundation` syntax. The native helper uses the system default. |
+| `menuBar` | `true` | Shows the talk-pilot menu bar item during a conversation, with mute, stop speaking, continue, voice, and end. Needs the `native` audio backend. |
 | `azCommand` | `az` | Azure CLI command used to get a token. |
 | `rexCommand` | `rex` | Rex CLI command used to type into the pane. |
 | `debug` | `false` | Writes transcripts, hand-offs, read-out pieces and GPT-Live events to the debug log. The log contains what you said; turn it off when you're done. |

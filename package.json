@@ -10,7 +10,7 @@
   },
   "scripts": {
     "test": "node --test \"test/*.test.mjs\"",
-    "build:native": "mkdir -p native/.build && xcrun swiftc -O -o native/.build/talk-pilot-audio native/TalkPilotAudio.swift -framework AVFoundation",
+    "build:native": "mkdir -p native/.build && xcrun swiftc -O -o native/.build/talk-pilot-audio native/TalkPilotAudio.swift -framework AVFoundation -framework AppKit",
     "lint:bicep": "az bicep lint --file infra/main.bicep && az bicep build --file infra/main.bicep --stdout > /dev/null",
     "smoke:live": "node scripts/smoke-live.mjs",
     "render:brand": "scripts/render-brand.sh"

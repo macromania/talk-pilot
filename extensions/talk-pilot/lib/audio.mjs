@@ -61,12 +61,13 @@ export class EnergyDetector {
  * Emits mic, speech_start, speech_stop, barge_in, playback_start, playback_idle, exit.
  */
 export class NativeAudio extends EventEmitter {
-    constructor({ binary, echoCancellation = true, bargeInDb = -38, microphone = true, log = () => {} }) {
+    constructor({ binary, echoCancellation = true, bargeInDb = -38, microphone = true, statusItem = false, log = () => {} }) {
         super();
         this.binary = binary;
-        this.args = microphone
-            ? [...(echoCancellation ? [] : ["--no-aec"]), "--barge-in-db", String(bargeInDb)]
-            : ["--no-mic"];
+        this.args = [
+            ...(microphone ? [...(echoCancellation ? [] : ["--no-aec"]), "--barge-in-db", String(bargeInDb)] : ["--no-mic"]),
+            ...(statusItem ? ["--status-item"] : []),
+        ];
         this.log = log;
         this.child = null;
         this.echoCancelled = microphone && echoCancellation;
@@ -130,6 +131,11 @@ export class NativeAudio extends EventEmitter {
 
     flush() {
         if (this.child?.stdin.writable) this.child.stdin.write(frame("F"));
+    }
+
+    /** Updates the menu bar item: muted, speaking, reading, canResume, voice. */
+    setState(state) {
+        if (this.child?.stdin.writable) this.child.stdin.write(frame("S", Buffer.from(JSON.stringify(state))));
     }
 
     stop() {

@@ -58,8 +58,10 @@ class FakeLive extends EventEmitter {
 
 class FakeAudio extends EventEmitter {
     static last;
-    constructor() {
+    constructor(options) {
         super();
+        this.options = options;
+        this.states = [];
         this.echoCancelled = true;
         this.played = 0;
         this.flushes = 0;
@@ -74,6 +76,9 @@ class FakeAudio extends EventEmitter {
     }
     flush() {
         this.flushes += 1;
+    }
+    setState(state) {
+        this.states.push(state);
     }
     stop() {
         this.stopped = true;
@@ -501,4 +506,123 @@ test("cancelling the picker pane keeps the voice", async () => {
     assert.match(session.logs.at(-1), /voice unchanged/);
     assert.equal(JSON.parse(readFileSync(configFile, "utf8")).voice, undefined);
     assert.equal(controller.state, "idle");
+});
+
+const menu = (audio, action) => audio.emit("menu", { event: "menu", action });
+const loudMic = (audio) => audio.emit("mic", Buffer.alloc(4800, 7));
+const micSent = (live) => sent(live, "audio").map((e) => e.silent);
+
+test("the menu bar item shows during a conversation and not for a voice sample", async () => {
+    const { controller, audio, session } = await startedController({ timing: fast });
+    assert.equal(audio.options.statusItem, true);
+    assert.deepEqual(audio.states.at(-1), { muted: false, speaking: false, reading: false, canResume: false, voice: "marin" });
+    await controller.stop();
+
+    session.pick = "halo";
+    const choosing = controller.chooseVoice("");
+    await until(() => FakeLive.last?.session?.audio?.output?.voice === "halo");
+    assert.equal(FakeAudio.last.options.statusItem, false);
+    speak(FakeLive.last, FakeAudio.last, "Hi, I'm Halo.");
+    await choosing;
+    assert.deepEqual(FakeAudio.last.states, []);
+});
+
+test("muting from the menu bar sends silence and talking doesn't stop the read-out", async () => {
+    const { controller, live, audio, session } = await startedController();
+    menu(audio, "mute");
+    assert.equal(audio.states.at(-1).muted, true);
+    loudMic(audio);
+    session.fire("assistant.message", { data: { messageId: "m1", content: "First part of the answer." } });
+    await until(() => sent(live, "commentary").length === 1);
+    live.server({ type: "session.output_audio.delta", delta: speech(4800) });
+    audio.emit("playback_start");
+    audio.emit("speech_start");
+    audio.emit("barge_in");
+    assert.equal(audio.flushes, 0);
+    assert.equal(controller.userSpeaking, false);
+    assert.deepEqual(controller.remainder, []);
+
+    menu(audio, "unmute");
+    assert.equal(audio.states.at(-1).muted, false);
+    loudMic(audio);
+    assert.deepEqual(micSent(live), [true, false]);
+    await controller.stop();
+});
+
+test("Stop speaking drops GPT-Live's audio, and Continue reading reads the rest", async () => {
+    const { controller, live, audio, session } = await startedController({ timing: fast });
+    session.fire("assistant.message", { data: { messageId: "m1", content: "First part of the answer." } });
+    await until(() => sent(live, "commentary").length === 1);
+    live.server({ type: "session.output_audio.delta", delta: speech(4800) });
+    audio.emit("playback_start");
+    session.fire("assistant.message", { data: { messageId: "m2", content: "Second part." } });
+    assert.equal(audio.states.at(-1).speaking, true);
+
+    menu(audio, "stop-speaking");
+    assert.equal(audio.flushes, 1);
+    assert.match(sent(live, "instructions")[0].content, /Stop speaking now/);
+    assert.deepEqual(controller.remainder, ["First part of the answer.", "Second part."]);
+    assert.deepEqual(audio.states.at(-1), { muted: false, speaking: false, reading: false, canResume: true, voice: "marin" });
+    audio.emit("playback_idle");
+    // Past the short mute after any interruption, GPT-Live finishing the stopped piece stays silent.
+    await sleep(400);
+    live.server({ type: "session.output_audio.delta", delta: speech(4800) });
+    assert.equal(audio.played, 1);
+
+    // Continue doesn't bring that back; the rest is read once GPT-Live is quiet.
+    menu(audio, "continue");
+    live.server({ type: "session.output_audio.delta", delta: speech(4800) });
+    assert.equal(audio.played, 1);
+    assert.equal(sent(live, "commentary").length, 1);
+    await until(() => sent(live, "commentary").length === 2);
+    assert.equal(sent(live, "commentary")[1].content, "First part of the answer. Second part.");
+    live.server({ type: "session.output_audio.delta", delta: speech(4800) });
+    assert.equal(audio.played, 2);
+    await controller.stop();
+});
+
+test("a muted microphone stays muted through a voice change, and a new /talk starts unmuted", async () => {
+    const { controller, audio } = await startedController();
+    menu(audio, "mute");
+    await controller.chooseVoice("meridian");
+    const restarted = FakeAudio.last;
+    assert.notEqual(restarted, audio);
+    assert.equal(restarted.states.at(-1).muted, true);
+    loudMic(restarted);
+    assert.deepEqual(micSent(FakeLive.last), [true]);
+
+    menu(restarted, "end");
+    await until(() => controller.state === "idle");
+    assert.ok(restarted.stopped);
+    await controller.start();
+    loudMic(FakeAudio.last);
+    assert.deepEqual(micSent(FakeLive.last), [false]);
+    await controller.stop();
+});
+
+test("a stopped piece that GPT-Live starts late stays silent", async () => {
+    const { controller, live, audio, session } = await startedController({ timing: fast });
+    session.fire("assistant.message", { data: { messageId: "m1", content: "A reply GPT-Live hasn't started." } });
+    await until(() => sent(live, "commentary").length === 1);
+    menu(audio, "stop-speaking");
+    await sleep(400);
+    live.server({ type: "session.output_audio.delta", delta: speech(4800) });
+    assert.equal(audio.played, 0);
+    await controller.stop();
+});
+
+test("after Stop speaking, Copilot's next reply waits for continue", async () => {
+    const { controller, live, audio, session } = await startedController({ timing: fast });
+    live.server({ type: "session.output_audio.delta", delta: speech(4800) });
+    audio.emit("playback_start");
+    menu(audio, "stop-speaking");
+    audio.emit("playback_idle");
+    session.fire("assistant.message", { data: { messageId: "m1", content: "Copilot finished." } });
+    await sleep(300);
+    assert.equal(sent(live, "commentary").length, 0);
+    assert.deepEqual(controller.remainder, ["Copilot finished."]);
+    menu(audio, "continue");
+    await until(() => sent(live, "commentary").length === 1, 4000);
+    assert.equal(sent(live, "commentary")[0].content, "Copilot finished.");
+    await controller.stop();
 });

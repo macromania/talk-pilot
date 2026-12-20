@@ -8,7 +8,7 @@ function compile(source, output) {
     return new Promise((resolve, reject) => {
         execFile(
             "xcrun",
-            ["swiftc", "-O", "-o", output, source, "-framework", "AVFoundation"],
+            ["swiftc", "-O", "-o", output, source, "-framework", "AVFoundation", "-framework", "AppKit"],
             { timeout: 180_000, maxBuffer: 4 * 1024 * 1024 },
             (error, _stdout, stderr) => {
                 if (error) reject(new Error(`Building the audio helper failed: ${String(stderr || error.message).trim()}`));

@@ -56,3 +56,7 @@ export function greetingInput(config) {
 export function readAloudInstruction(text) {
     return `Read this reply from the coding agent aloud now, word for word, without adding anything. Then stop and listen: "${text}"`;
 }
+
+/** Sent when the user stops the voice. GPT-Live has no event that cancels speech. */
+export const STOP_SPEAKING_INSTRUCTION =
+    "The user asked you to stop. Stop speaking now, mid-sentence if needed. Don't acknowledge this. Speak again when the user talks or new commentary arrives.";

@@ -1,13 +1,18 @@
 // TalkPilotAudio: echo-cancelled microphone capture and speaker playback for talk-pilot.
 //
 // stdin  framed commands: [type: UInt8][length: UInt32 little-endian][payload]
-//        "A" plays the payload (raw PCM16, 24 kHz, mono), "F" drops queued playback, "Q" quits.
+//        "A" plays the payload (raw PCM16, 24 kHz, mono), "F" drops queued playback, "Q" quits,
+//        "S" updates the menu bar item from a JSON payload (muted, speaking, reading, canResume, voice).
 // stdout raw PCM16, 24 kHz, mono microphone audio. With echo cancellation on, the audio this
 //        helper plays is removed from the microphone signal.
 // stderr one JSON object per line: ready, speech_start, speech_stop, barge_in,
-//        playback_start, playback_idle, error, restart_needed.
+//        playback_start, playback_idle, error, restart_needed, and menu ({"action": ...}) for clicks
+//        on the menu bar item.
 // --no-mic plays audio only and never opens the microphone.
+// --status-item shows a menu bar item while the helper runs: mute, stop speaking, continue
+//        reading, change voice, end conversation.
 
+import AppKit
 import AVFoundation
 import Foundation
 
@@ -18,6 +23,7 @@ struct Options {
     var echoCancellation = true
     var bargeIn = true
     var bargeInDb: Float = -38
+    var statusItem = false
 }
 
 func parseOptions() -> Options {
@@ -30,6 +36,7 @@ func parseOptions() -> Options {
             options.microphone = false
             options.echoCancellation = false
         case "--no-barge-in": options.bargeIn = false
+        case "--status-item": options.statusItem = true
         case "--barge-in-db":
             if let value = args.next(), let db = Float(value) { options.bargeInDb = db }
         default: break
@@ -139,7 +146,137 @@ final class Playback {
     }
 }
 
+
+// Set from the menu state: while muted, talking doesn't cut playback.
+var micMuted = false
+
+/**
+ * The template icon: a scope screen with two mirrored traces crossing on the center line, like the
+ * brand mark. The traces scroll while GPT-Live speaks (`phase` advances), and a slash crosses the
+ * icon while the microphone is muted.
+ */
+func statusIcon(phase: CGFloat, muted: Bool) -> NSImage {
+    let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+        guard let context = NSGraphicsContext.current?.cgContext else { return false }
+        NSColor.black.set()
+        let screen = NSBezierPath(roundedRect: NSRect(x: 1.5, y: 3, width: 15, height: 12), xRadius: 3.2, yRadius: 3.2)
+        screen.lineWidth = 1.3
+        screen.stroke()
+        let traces = NSBezierPath()
+        let left: CGFloat = 3.6, width: CGFloat = 10.8, mid: CGFloat = 9, swing: CGFloat = 3.4, samples = 40
+        for sign: CGFloat in [1, -1] {
+            for step in 0...samples {
+                let t = CGFloat(step) / CGFloat(samples)
+                let point = NSPoint(x: left + width * t, y: mid + sign * swing * sin(3 * .pi * t - phase))
+                if step == 0 { traces.move(to: point) } else { traces.line(to: point) }
+            }
+        }
+        traces.lineWidth = 1.2
+        traces.lineCapStyle = .round
+        traces.lineJoinStyle = .round
+        traces.stroke()
+        if muted {
+            let slash = NSBezierPath()
+            slash.move(to: NSPoint(x: 2, y: 16.5))
+            slash.line(to: NSPoint(x: 16, y: 1.5))
+            slash.lineCapStyle = .round
+            context.setBlendMode(.destinationOut)
+            slash.lineWidth = 4
+            slash.stroke()
+            context.setBlendMode(.normal)
+            slash.lineWidth = 1.5
+            slash.stroke()
+        }
+        return true
+    }
+    image.isTemplate = true
+    return image
+}
+
+final class StatusMenu: NSObject {
+    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    let header = NSMenuItem(title: "talk-pilot", action: nil, keyEquivalent: "")
+    let mute = NSMenuItem(title: "Mute microphone", action: #selector(muteClicked), keyEquivalent: "")
+    let stopSpeaking = NSMenuItem(title: "Stop speaking", action: #selector(stopSpeakingClicked), keyEquivalent: "")
+    let resume = NSMenuItem(title: "Continue reading", action: #selector(resumeClicked), keyEquivalent: "")
+    let voice = NSMenuItem(title: "Change voice…", action: #selector(voiceClicked), keyEquivalent: "")
+    let end = NSMenuItem(title: "End conversation", action: #selector(endClicked), keyEquivalent: "")
+    var speaking = false
+    var reading = false
+    var phase: CGFloat = 0
+    var animation: Timer?
+    var canResume = false
+    var voiceName = ""
+
+    override init() {
+        super.init()
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        header.isEnabled = false
+        for entry in [header, NSMenuItem.separator(), mute, stopSpeaking, resume, voice, NSMenuItem.separator(), end] {
+            entry.target = self
+            menu.addItem(entry)
+        }
+        item.menu = menu
+        item.button?.toolTip = "talk-pilot"
+        update()
+    }
+
+    func apply(_ state: [String: Any]) {
+        micMuted = state["muted"] as? Bool ?? micMuted
+        speaking = state["speaking"] as? Bool ?? speaking
+        reading = state["reading"] as? Bool ?? reading
+        canResume = state["canResume"] as? Bool ?? canResume
+        voiceName = state["voice"] as? String ?? voiceName
+        update()
+    }
+
+    func update() {
+        let status = micMuted ? "microphone muted" : speaking ? "speaking" : "listening"
+        header.title = "talk-pilot · \(status)"
+        animate(speaking)
+        item.button?.setAccessibilityLabel("talk-pilot, \(status)")
+        mute.title = micMuted ? "Unmute microphone" : "Mute microphone"
+        stopSpeaking.isEnabled = speaking || reading
+        resume.isEnabled = canResume
+        voice.title = voiceName.isEmpty ? "Change voice…" : "Change voice (\(voiceName))…"
+    }
+
+    func animate(_ on: Bool) {
+        if on, animation == nil {
+            let timer = Timer(timeInterval: 1.0 / 12, repeats: true) { [weak self] _ in
+                guard let self else { return }
+                self.phase += 0.5
+                self.redraw()
+            }
+            // The common modes keep it moving while the menu is open.
+            RunLoop.main.add(timer, forMode: .common)
+            animation = timer
+        } else if !on {
+            animation?.invalidate()
+            animation = nil
+            phase = 0
+        }
+        redraw()
+    }
+
+    func redraw() {
+        item.button?.image = statusIcon(phase: phase, muted: micMuted)
+    }
+
+    @objc func muteClicked() { emit(["event": "menu", "action": micMuted ? "unmute" : "mute"]) }
+    @objc func stopSpeakingClicked() { emit(["event": "menu", "action": "stop-speaking"]) }
+    @objc func resumeClicked() { emit(["event": "menu", "action": "continue"]) }
+    @objc func voiceClicked() { emit(["event": "menu", "action": "voice"]) }
+    @objc func endClicked() { emit(["event": "menu", "action": "end"]) }
+}
+
 let options = parseOptions()
+var statusMenu: StatusMenu?
+if options.statusItem {
+    NSApplication.shared.setActivationPolicy(.accessory)
+    statusMenu = StatusMenu()
+}
 let engine = AVAudioEngine()
 // Touching inputNode opens the microphone, so playback-only mode never does.
 let input: AVAudioInputNode? = options.microphone ? engine.inputNode : nil
@@ -213,7 +350,7 @@ if let input {
         switch activity.step(db: db) {
         case .started(let level):
             emit(["event": "speech_start", "db": Double(level)])
-            if options.bargeIn && playback.isPlaying {
+            if options.bargeIn && !micMuted && playback.isPlaying {
                 playback.flush()
                 emit(["event": "barge_in"])
             }
@@ -264,6 +401,10 @@ Thread {
         case UInt8(ascii: "A"): playback.enqueue(payload)
         case UInt8(ascii: "F"): playback.flush()
         case UInt8(ascii: "Q"): exit(0)
+        case UInt8(ascii: "S"):
+            if let state = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any] {
+                DispatchQueue.main.async { statusMenu?.apply(state) }
+            }
         default: break
         }
     }
@@ -271,4 +412,8 @@ Thread {
     exit(0)
 }.start()
 
-RunLoop.main.run()
+if options.statusItem {
+    NSApplication.shared.run()
+} else {
+    RunLoop.main.run()
+}

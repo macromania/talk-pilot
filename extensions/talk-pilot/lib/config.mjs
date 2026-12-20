@@ -21,6 +21,7 @@ export const DEFAULTS = Object.freeze({
         bargeInDb: -38,
         inputDevice: ":0",
     },
+    menuBar: true,
     azCommand: "az",
     rexCommand: "rex",
     debug: false,

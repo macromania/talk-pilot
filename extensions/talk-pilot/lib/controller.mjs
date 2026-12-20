@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { FfmpegAudio, NativeAudio, SPEECH_DB, levelDb } from "./audio.mjs";
 import { getAzureToken } from "./azure-token.mjs";
 import { debugLogPath, liveSessionsUrl, loadConfig, saveConfig } from "./config.mjs";
-import { buildInstructions, greetingInput, readAloudInstruction } from "./instructions.mjs";
+import { STOP_SPEAKING_INSTRUCTION, buildInstructions, greetingInput, readAloudInstruction } from "./instructions.mjs";
 import { isContinueIntent, isShushIntent, isStopIntent, toComposerLine } from "./intent.mjs";
 import { LiveClient } from "./live-client.mjs";
 import { ensureNativeHelper } from "./native-build.mjs";
@@ -21,6 +21,9 @@ const MAX_READ_ATTEMPTS = 3;
 const RECENT_DELIVERY_MS = 60_000;
 // Quiet audio after speech that is still played, so pauses between sentences stay.
 const TRAILING_QUIET_MS = 1000;
+// After a stop, GPT-Live's audio is dropped until it has been quiet this long. Its pauses between
+// sentences are shorter, so the rest of a reply isn't read over the end of the stopped one.
+const SILENCED_QUIET_MS = 1500;
 
 const DEFAULT_TIMING = Object.freeze({
     // Playback quiet this long means GPT-Live finished a piece.
@@ -73,6 +76,8 @@ export class TalkController {
         };
         // Survives session restarts: true while the voice picker plays samples aloud.
         this.micMuted = false;
+        // Set from the menu bar; survives the restart that a voice change does.
+        this.userMuted = false;
         this.state = "idle";
         // Each session gets a run number; teardown bumps it so callbacks from an old session do nothing.
         this.run = 0;
@@ -104,6 +109,10 @@ export class TalkController {
         this.lastSpeechAt = 0;
         this.quietMs = Infinity;
         this.mutedUntil = 0;
+        this.silenced = false;
+        this.silencedAt = 0;
+        this.silencedQuietMs = 0;
+        this.menuState = null;
         this.micBuffer = Buffer.alloc(0);
         this.streamedMessages = new Set();
         this.summaryText = "";
@@ -133,7 +142,7 @@ export class TalkController {
      * Starts a voice conversation. With `preview`, it only says the greeting and stops, which
      * is how a newly picked voice is played.
      */
-    async start({ greeting, preview = false, quiet = false } = {}) {
+    async start({ greeting, preview = false, quiet = false, keepMuted = false } = {}) {
         if (this.stopping) await this.stopping;
         if (this.state !== "idle" && this.mode === "preview" && !preview) await this.#teardown();
         if (this.state !== "idle") {
@@ -144,6 +153,7 @@ export class TalkController {
         const current = () => this.run === run;
         this.state = "starting";
         this.mode = preview ? "preview" : "talk";
+        if (!preview && !keepMuted) this.userMuted = false;
         try {
             const { path, config, problems } = loadConfig(this.env);
             if (problems.length) throw new Error(`fix ${path}: ${problems.join(" ")}`);
@@ -179,8 +189,9 @@ export class TalkController {
             this.state = "running";
             const how = this.#inputMethod() === "rex" ? "typed into this pane" : "sent to Copilot";
             const echo = audio.echoCancelled ? "" : " No echo cancellation: use headphones.";
+            const muted = this.userMuted ? " The microphone is muted; unmute it from the menu bar." : "";
             await this.#log(
-                `listening with ${config.voice}. Your requests are ${how}. Say "stop" to cancel a turn, "shush" to end.${echo}`,
+                `listening with ${config.voice}. Your requests are ${how}. Say "stop" to cancel a turn, "shush" to end.${echo}${muted}`,
             );
         } catch (error) {
             // A stop during startup already cleaned up; its errors are expected.
@@ -263,7 +274,8 @@ export class TalkController {
         const talking = this.state !== "idle" && this.mode === "talk";
         if (!sample && !talking) return;
         if (this.state !== "idle") await this.#teardown();
-        await this.start(sample ? { greeting: voiceSample(voice.id), preview: !talking, quiet: true } : { quiet: true });
+        const restart = { quiet: true, keepMuted: true };
+        await this.start(sample ? { ...restart, greeting: voiceSample(voice.id), preview: !talking } : restart);
     }
 
     async stop(reason = "stopped") {
@@ -330,7 +342,13 @@ export class TalkController {
                     source: join(this.pluginRoot, "native", "TalkPilotAudio.swift"),
                     onBuild: () => this.#log("building the audio helper (first run only)…"),
                 });
-                return new this.deps.NativeAudio({ binary, echoCancellation: audio.echoCancellation, bargeInDb: audio.bargeInDb, log });
+                return new this.deps.NativeAudio({
+                    binary,
+                    echoCancellation: audio.echoCancellation,
+                    bargeInDb: audio.bargeInDb,
+                    statusItem: this.mode === "talk" && this.config.menuBar !== false,
+                    log,
+                });
             } catch (error) {
                 if (audio.backend === "native") throw error;
                 await this.#log(`native audio unavailable (${error.message}); using ffmpeg.`, "warning");
@@ -343,24 +361,99 @@ export class TalkController {
         const on = (type, handler) => audio.on(type, (event) => this.run === run && handler(event));
         on("mic", (chunk) => this.#onMic(chunk));
         on("speech_start", () => {
+            if (this.userMuted) return;
             this.userSpeaking = true;
             this.#debug("helper: speech start");
         });
         on("speech_stop", () => {
+            if (this.userMuted) return;
             this.#debug("helper: speech stop");
             this.userSpeaking = false;
             this.userStoppedAt = Date.now();
         });
-        on("barge_in", () => this.#interruptReadout("barge-in"));
+        on("barge_in", () => !this.userMuted && this.#interruptReadout("barge-in"));
         on("playback_start", () => {
             this.playbackActive = true;
+            this.#syncMenu();
         });
         on("playback_idle", () => {
             this.playbackActive = false;
+            this.#syncMenu();
         });
+        on("menu", (event) => this.#onMenu(event.action));
         on("failure", (event) => this.#log(`audio: ${event.message}`, "warning"));
         on("exit", ({ code }) => this.#onAudioExit(code, run));
         await audio.start();
+        this.menuState = null;
+        this.#syncMenu();
+    }
+
+    /** Handles a click in the menu bar item. */
+    #onMenu(action) {
+        this.#debug(`menu: ${action}`);
+        switch (action) {
+            case "mute":
+            case "unmute":
+                this.userMuted = action === "mute";
+                if (this.userMuted) this.userSpeaking = false;
+                this.#log(this.userMuted ? "microphone muted." : "microphone on.");
+                break;
+            case "stop-speaking":
+                this.#silence();
+                break;
+            case "continue":
+                this.#resumeReadout(this.currentDelegation);
+                break;
+            case "voice":
+                this.chooseVoice("").catch((error) => this.#log(`voice change failed: ${error.message}`, "error"));
+                return;
+            case "end":
+                this.stop("voice stopped");
+                return;
+            default:
+                return;
+        }
+        this.#syncMenu();
+    }
+
+    /** Stops what GPT-Live is saying now. The rest of the reply waits for "continue"; Copilot keeps working. */
+    #silence() {
+        const now = Date.now();
+        const talking = this.inFlight || this.playbackActive || now - this.lastSpeechAt < this.timing.spokenIdleMs;
+        if (talking) this.live?.instructions(STOP_SPEAKING_INSTRUCTION, null);
+        this.silenced = true;
+        this.silencedAt = now;
+        this.silencedQuietMs = 0;
+        if (this.inFlight || this.queue.length) this.#interruptReadout("stop");
+        else this.audio?.flush();
+        // Copilot's next words wait too, even when nothing was queued yet.
+        this.paused = true;
+    }
+
+    #resumeReadout(delegationId) {
+        const pending = this.remainder.length > 0;
+        this.paused = false;
+        if (!pending) return false;
+        this.queue.push(...this.remainder);
+        this.remainder = [];
+        this.currentDelegation = delegationId;
+        return true;
+    }
+
+    /** Sends the conversation state to the menu bar item when it changes. */
+    #syncMenu() {
+        if (this.mode !== "talk" || !this.audio?.setState) return;
+        const state = {
+            muted: this.userMuted,
+            speaking: this.playbackActive && !this.silenced,
+            reading: Boolean(this.inFlight || this.queue.length),
+            canResume: this.remainder.length > 0,
+            voice: this.config?.voice ?? "",
+        };
+        const json = JSON.stringify(state);
+        if (json === this.menuState) return;
+        this.menuState = json;
+        this.audio.setState(state);
     }
 
     async #onAudioExit(code, run) {
@@ -394,7 +487,7 @@ export class TalkController {
     }
 
     #onMic(chunk) {
-        if (this.micMuted) chunk = Buffer.alloc(chunk.length);
+        if (this.micMuted || this.userMuted) chunk = Buffer.alloc(chunk.length);
         this.micBuffer = this.micBuffer.length ? Buffer.concat([this.micBuffer, chunk]) : chunk;
         if (this.micBuffer.length < MIC_BATCH_BYTES) return;
         const even = this.micBuffer.length - (this.micBuffer.length % 2);
@@ -411,6 +504,10 @@ export class TalkController {
                 // GPT-Live sends audio all the time, near-silent while it isn't speaking. Only speech
                 // counts as talking, and long quiet isn't played, so playback goes idle between replies.
                 if (levelDb(pcm) >= SPEECH_DB) {
+                    // GPT-Live may send nothing between replies, so a gap also ends a stop. Quiet from
+                    // before the stop doesn't count: GPT-Live may not have started the stopped piece yet.
+                    if (this.silenced && now - Math.max(this.lastSpeechAt, this.silencedAt) > SILENCED_QUIET_MS) this.silenced = false;
+                    this.silencedQuietMs = 0;
                     this.lastSpeechAt = now;
                     this.quietMs = 0;
                     if (this.inFlight) {
@@ -419,9 +516,11 @@ export class TalkController {
                     }
                 } else {
                     this.quietMs += ms;
+                    this.silencedQuietMs += ms;
+                    if (this.silenced && this.silencedQuietMs >= SILENCED_QUIET_MS) this.silenced = false;
                     if (this.quietMs > TRAILING_QUIET_MS) break;
                 }
-                if (now >= this.mutedUntil) this.audio?.play(pcm);
+                if (now >= this.mutedUntil && !this.silenced) this.audio?.play(pcm);
                 break;
             }
             case "session.input_transcript.delta": {
@@ -498,14 +597,7 @@ export class TalkController {
             return;
         }
         if (isContinueIntent(text)) {
-            if (this.remainder.length) {
-                this.queue.push(...this.remainder);
-                this.remainder = [];
-                this.paused = false;
-                this.currentDelegation = id;
-            } else {
-                this.live?.commentary("There's nothing left to read.", id);
-            }
+            if (!this.#resumeReadout(id)) this.live?.commentary("There's nothing left to read.", id);
             return;
         }
         this.#dropReadout({ flush: false });
@@ -576,14 +668,18 @@ export class TalkController {
     }
 
     #pump() {
+        this.#syncMenu();
         if (!this.live?.started) return;
         const now = Date.now();
         if (this.inFlight && !this.#settle(now)) return;
-        const gptQuiet = !this.playbackActive && now - this.lastSpeechAt > this.timing.spokenIdleMs;
+        const gptQuiet = this.silenced
+            ? now - Math.max(this.lastSpeechAt, this.silencedAt) > SILENCED_QUIET_MS
+            : !this.playbackActive && now - this.lastSpeechAt > this.timing.spokenIdleMs;
         if (!this.queue.length || !gptQuiet || this.userSpeaking || now - this.userStoppedAt < USER_GAP_MS) return;
         const max = this.config.readout.maxChunkChars;
         let content = this.queue.shift();
         while (this.queue.length && content.length + 1 + this.queue[0].length <= max) content += ` ${this.queue.shift()}`;
+        this.silenced = false;
         this.live.commentary(content, this.currentDelegation);
         this.#debug(`read-out: ${JSON.stringify(content)}`);
         this.inFlight = this.#flight(content, 1, now);
@@ -643,6 +739,7 @@ export class TalkController {
         this.remainder = [];
         this.paused = false;
         this.inFlight = null;
+        this.silenced = false;
         this.chunker?.reset();
         this.summaryText = "";
         if (flush && this.playbackActive) this.audio?.flush();

@@ -10,7 +10,7 @@
 | GPT-Live client | `extensions/talk-pilot/lib/live-client.mjs` | WebSocket to `wss://<resource>.openai.azure.com/openai/v1/live/sessions` with an Entra bearer token from `az`. |
 | Read-out filter | `extensions/talk-pilot/lib/readout.mjs` | Turns streamed Markdown into speakable sentences and drops code, diffs, commands and URLs. |
 | Transcript tracker | `extensions/talk-pilot/lib/turns.mjs` | Rebuilds the user's request from transcript fragments when GPT-Live hands it over. |
-| Audio helper | `native/TalkPilotAudio.swift` | Echo-cancelled microphone capture, playback, and speech detection. |
+| Audio helper | `native/TalkPilotAudio.swift` | Echo-cancelled microphone capture, playback, speech detection, and the menu bar item. |
 | Infrastructure | `infra/` | Foundry resource, Foundry project, `gpt-live-1.2` deployment, Foundry User role. |
 
 ## Flow
@@ -58,6 +58,26 @@ talking while audio is playing, it drops its playback queue itself (about 10 ms)
 wasn't spoken, and anything that streams in afterwards, waits until you say "continue". A new
 request or a new Copilot turn discards it. GPT-Live stops talking on its own because it hears
 you.
+
+Stop speaking from the menu doesn't involve your voice, so GPT-Live doesn't stop on its own.
+GPT-Live has no event that cancels speech, so the controller flushes playback, drops GPT-Live's audio, and sends `session.instructions.append`
+asking it to stop without acknowledging. In testing it went quiet within one to three seconds.
+The dropped audio stays dropped until GPT-Live has been quiet for 1.5 seconds; its pauses
+between sentences are shorter. "continue" waits for the same quiet, so the rest is never read
+over the end of the stopped piece.
+
+## Menu bar
+
+With `--status-item`, the helper runs as an AppKit accessory app (no Dock icon) and shows an
+`NSStatusItem`: a template image of the brand mark, so macOS tints it for light and dark menu
+bars. The controller starts it with this flag in a conversation only, not for voice samples or
+the picker. Clicks are reported on stderr as `{"event":"menu","action":...}` with the actions
+`mute`, `unmute`, `stop-speaking`, `continue`, `voice` and `end`. The controller sends the state
+back in an `S` frame on stdin (`muted`, `speaking`, `reading`, `canResume`, `voice`) whenever it
+changes; the helper redraws the icon and enables the items that apply. Muting sends GPT-Live
+silence instead of the microphone, so its session keeps its timing, and the helper ignores
+barge-in while muted. The mute survives the restart that a voice change does; a new `/talk`
+starts unmuted.
 
 Each `/talk` gets a run number. `/shush` bumps it, so callbacks and hand-offs still in flight
 from an old session do nothing. `/talk` waits for a running teardown before it starts.

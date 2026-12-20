@@ -14,7 +14,8 @@ This file is a map. Details live in `docs/`.
 - `extensions/talk-pilot/voice-picker.mjs`: the `/talk-voice` picker, run in a Rex pane.
 - `extensions/talk-pilot/vendor/ws/`: vendored `ws` 8.x. Plugins install without
   `npm install`, so runtime code has no other dependencies.
-- `native/TalkPilotAudio.swift`: echo-cancelling audio helper, built on first `/talk`.
+- `native/TalkPilotAudio.swift`: echo-cancelling audio helper and menu bar item, built on first
+  `/talk`.
 - `infra/`: Bicep for the Foundry resource, project, deployment and role.
 - `scripts/deploy-azure.sh`: what-if and deploy; writes `~/.config/talk-pilot/config.json`.
 - `scripts/smoke-live.mjs`: real GPT-Live session with synthetic speech.

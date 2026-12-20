@@ -43,6 +43,21 @@ again for any sentence it left out. Set `readout.mode` to `summary` for short su
 | `/talk-voice meridian` | Sets a voice by name and plays its sample. `/talk voice …` works too. |
 | `/shush` | Stops listening. The CLI holds slash commands while Copilot is working, so say "shush" then. |
 
+## Menu bar
+
+While `/talk` is on, a talk-pilot icon sits in the macOS menu bar. Its traces move while
+GPT-Live speaks, and a slash crosses it while the microphone is muted.
+
+| Menu item | What it does |
+| --- | --- |
+| Mute microphone | GPT-Live hears silence until you unmute. Talking no longer interrupts the read-out. |
+| Stop speaking | The voice stops now. Copilot keeps working, and the rest of the reply waits. |
+| Continue reading | Reads the rest of the reply from where it stopped. |
+| Change voice… | Opens the voice picker, like `/talk-voice`. |
+| End conversation | Same as `/shush`, and works while Copilot is busy. |
+
+Set `menuBar` to `false` in the config to hide the icon.
+
 ## Requirements
 
 - macOS on Apple silicon, with Xcode or the Command Line Tools (`xcrun swiftc`). The audio
