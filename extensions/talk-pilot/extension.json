@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "initialization": "module",
+  "commands": [
+    {
+      "name": "talk",
+      "description": "Start a voice conversation with Copilot (GPT-Live on Azure). Stop it with /shush."
+    },
+    {
+      "name": "shush",
+      "description": "Stop the voice conversation started with /talk."
+    }
+  ]
+}

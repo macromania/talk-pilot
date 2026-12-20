@@ -1,0 +1,217 @@
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { TalkController } from "../extensions/talk-pilot/lib/controller.mjs";
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function until(predicate, timeoutMs = 3000) {
+    const deadline = Date.now() + timeoutMs;
+    while (!predicate()) {
+        if (Date.now() > deadline) throw new Error("condition not met in time");
+        await sleep(20);
+    }
+}
+
+class FakeLive extends EventEmitter {
+    static last;
+    constructor(options) {
+        super();
+        this.options = options;
+        this.sent = [];
+        this.started = false;
+        this.closed = false;
+        FakeLive.last = this;
+    }
+    async connect(session) {
+        this.session = session;
+        this.started = true;
+        return { type: "session.started" };
+    }
+    appendAudio(pcm) {
+        this.sent.push({ type: "audio", bytes: pcm.length });
+    }
+    commentary(content, delegationId) {
+        this.sent.push({ type: "commentary", content, delegationId });
+    }
+    thinking(content, delegationId) {
+        this.sent.push({ type: "thinking", content, delegationId });
+    }
+    async close() {
+        this.closed = true;
+        return { duration_ms: 60000 };
+    }
+    server(event) {
+        this.emit("event", event);
+    }
+}
+
+class FakeAudio extends EventEmitter {
+    static last;
+    constructor() {
+        super();
+        this.echoCancelled = true;
+        this.played = 0;
+        this.flushes = 0;
+        this.stopped = false;
+        FakeAudio.last = this;
+    }
+    async start() {
+        return { event: "ready" };
+    }
+    play() {
+        this.played += 1;
+    }
+    flush() {
+        this.flushes += 1;
+    }
+    stop() {
+        this.stopped = true;
+    }
+}
+
+function fakeSession() {
+    const handlers = new Map();
+    return {
+        logs: [],
+        sent: [],
+        aborted: 0,
+        async log(message) {
+            this.logs.push(message);
+        },
+        on(type, handler) {
+            handlers.set(type, handler);
+            return () => handlers.delete(type);
+        },
+        async send(options) {
+            this.sent.push(options.prompt);
+        },
+        async abort() {
+            this.aborted += 1;
+        },
+        fire(type, event) {
+            handlers.get(type)?.(event);
+        },
+    };
+}
+
+async function startedController({ rexBlock = "block:test" } = {}) {
+    const dir = mkdtempSync(join(tmpdir(), "talk-pilot-"));
+    const configFile = join(dir, "config.json");
+    writeFileSync(configFile, JSON.stringify({ endpoint: "https://res.openai.azure.com/", greeting: "" }));
+    const session = fakeSession();
+    const typed = [];
+    const controller = new TalkController({
+        session,
+        pluginRoot: dir,
+        env: { TALK_PILOT_CONFIG: configFile, ...(rexBlock ? { REX_BLOCK: rexBlock } : {}) },
+        deps: {
+            getAzureToken: async () => ({ token: "token" }),
+            ensureNativeHelper: async () => "/bin/true",
+            NativeAudio: FakeAudio,
+            LiveClient: FakeLive,
+            typeIntoPane: async (text, options) => typed.push({ text, block: options.block }),
+        },
+    });
+    await controller.start();
+    assert.equal(controller.state, "running", session.logs.join("\n"));
+    return { controller, session, typed, live: FakeLive.last, audio: FakeAudio.last };
+}
+
+function handOff(live, words, offset) {
+    live.server({ type: "session.input_transcript.delta", delta: words, start_ms: offset - 800, end_ms: offset - 100 });
+    live.server({ type: "session.delegation.created", offset_ms: offset, delegation: { id: `deleg_${offset}`, target: "client" } });
+}
+
+test("a hand-off types the spoken request into the Rex pane", async () => {
+    const { controller, live, typed } = await startedController();
+    assert.equal(live.session.delegation.type, "client");
+    assert.equal(live.session.model, "gpt-live-1.2");
+    assert.equal(live.options.url, "wss://res.openai.azure.com/openai/v1/live/sessions");
+
+    handOff(live, "run the unit tests", 2000);
+    await until(() => typed.length === 1);
+    assert.deepEqual(typed[0], { text: "run the unit tests", block: "block:test" });
+    await until(() => live.sent.some((e) => e.type === "thinking" && e.delegationId === "deleg_2000"));
+    await controller.stop();
+});
+
+test("without Rex the request is sent through the session", async () => {
+    const { controller, live, session, typed } = await startedController({ rexBlock: null });
+    handOff(live, "explain this repo", 2000);
+    await until(() => session.sent.length === 1);
+    assert.equal(session.sent[0], "explain this repo");
+    assert.equal(typed.length, 0);
+    await controller.stop();
+});
+
+test("streamed Copilot text is read through GPT-Live without code, tied to the hand-off", async () => {
+    const { controller, live, session } = await startedController();
+    handOff(live, "fix the bug", 2000);
+    await until(() => live.sent.some((e) => e.type === "thinking"));
+
+    session.fire("assistant.message_delta", { data: { messageId: "m1", deltaContent: "I fixed it.\n```js\nconst x = 1;\n```\nTests pass" } });
+    session.fire("assistant.message_delta", { data: { messageId: "m1", deltaContent: " now." } });
+    session.fire("assistant.message", { data: { messageId: "m1", content: "ignored when streamed" } });
+    await until(() => live.sent.some((e) => e.type === "commentary"));
+    const commentary = live.sent.filter((e) => e.type === "commentary");
+    assert.equal(commentary[0].content, "I fixed it. Tests pass now.");
+    assert.equal(commentary[0].delegationId, "deleg_2000");
+    assert.ok(!commentary[0].content.includes("const"));
+    await controller.stop();
+});
+
+test("talking over the read-out stops it, and 'continue' resumes from there", async () => {
+    const { controller, live, session, audio } = await startedController();
+    session.fire("assistant.message", { data: { messageId: "m2", content: "First part of the answer." } });
+    await until(() => live.sent.filter((e) => e.type === "commentary").length === 1);
+    live.server({ type: "session.output_audio.delta", delta: Buffer.alloc(4800).toString("base64") });
+    audio.emit("playback_start");
+    assert.equal(audio.played, 1);
+
+    session.fire("assistant.message", { data: { messageId: "m3", content: "Second part." } });
+    audio.emit("barge_in");
+    assert.equal(audio.flushes, 1);
+    assert.deepEqual(controller.remainder, ["First part of the answer.", "Second part."]);
+
+    audio.emit("playback_idle");
+    handOff(live, "go on", 9000);
+    await until(() => live.sent.filter((e) => e.type === "commentary").length === 2);
+    const resumed = live.sent.filter((e) => e.type === "commentary")[1];
+    assert.equal(resumed.content, "First part of the answer. Second part.");
+    assert.equal(resumed.delegationId, "deleg_9000");
+    await controller.stop();
+});
+
+test("saying stop cancels the Copilot turn instead of typing it", async () => {
+    const { controller, live, session, typed } = await startedController();
+    handOff(live, "Stop.", 3000);
+    await until(() => session.aborted === 1);
+    assert.equal(typed.length, 0);
+    await controller.stop();
+});
+
+test("/shush closes GPT-Live, stops audio and unsubscribes", async () => {
+    const { controller, live, audio, session } = await startedController();
+    await controller.stop("voice stopped");
+    assert.ok(live.closed);
+    assert.ok(audio.stopped);
+    assert.equal(controller.state, "idle");
+    assert.match(session.logs.at(-1), /voice stopped after 1\.0 min/);
+    session.fire("assistant.message", { data: { messageId: "late", content: "Late reply." } });
+    assert.equal(live.sent.filter((e) => e.type === "commentary").length, 0);
+});
+
+test("/talk reports a missing endpoint instead of starting", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "talk-pilot-"));
+    const configFile = join(dir, "config.json");
+    writeFileSync(configFile, "{}");
+    const session = fakeSession();
+    const controller = new TalkController({ session, pluginRoot: dir, env: { TALK_PILOT_CONFIG: configFile } });
+    await controller.start();
+    assert.equal(controller.state, "idle");
+    assert.match(session.logs.at(-1), /endpoint/);
+});
