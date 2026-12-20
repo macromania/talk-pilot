@@ -18,6 +18,8 @@ This file is a map. Details live in `docs/`.
 - `scripts/deploy-azure.sh`: what-if and deploy; writes `~/.config/talk-pilot/config.json`.
 - `scripts/smoke-live.mjs`: real GPT-Live session with synthetic speech.
 - `test/`: unit tests, `node:test`.
+- `.github/workflows/ci.yml`: runs the tests and builds the audio helper on macOS, and lints
+  the Bicep, on every push and pull request.
 
 ## Docs
 
