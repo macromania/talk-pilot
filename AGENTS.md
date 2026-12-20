@@ -18,6 +18,8 @@ This file is a map. Details live in `docs/`.
 - `infra/`: Bicep for the Foundry resource, project, deployment and role.
 - `scripts/deploy-azure.sh`: what-if and deploy; writes `~/.config/talk-pilot/config.json`.
 - `scripts/smoke-live.mjs`: real GPT-Live session with synthetic speech.
+- `assets/brand/`: the mark, README header and social preview card. Edit the HTML in
+  `assets/brand/src/`, then run `npm run render:brand`. `DESIGN.md` records the visual system.
 - `test/`: unit tests, `node:test`.
 - `.github/workflows/ci.yml`: runs the tests and builds the audio helper on macOS, and lints
   the Bicep, on every push and pull request.
