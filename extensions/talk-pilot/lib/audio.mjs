@@ -3,6 +3,23 @@ import { EventEmitter } from "node:events";
 
 const BYTES_PER_SECOND = 24_000 * 2;
 
+/**
+ * GPT-Live output at or above this level is speech. GPT-Live sends audio for the whole session;
+ * while it isn't speaking that audio is -80 dBFS or quieter, and its speech is -55 dBFS or louder.
+ */
+export const SPEECH_DB = -60;
+
+/** RMS level of PCM16 audio in dBFS. */
+export function levelDb(pcm) {
+    let sum = 0;
+    const samples = Math.floor(pcm.length / 2);
+    for (let i = 0; i < samples; i++) {
+        const value = pcm.readInt16LE(i * 2) / 32768;
+        sum += value * value;
+    }
+    return 10 * Math.log10(Math.max(sum / Math.max(samples, 1), 1e-10));
+}
+
 function frame(type, payload = Buffer.alloc(0)) {
     const header = Buffer.alloc(5);
     header.write(type, 0, "ascii");
@@ -18,13 +35,7 @@ export class EnergyDetector {
 
     /** Feeds one PCM16 frame and returns "start", "stop", or null. */
     step(pcm) {
-        let sum = 0;
-        const samples = Math.floor(pcm.length / 2);
-        for (let i = 0; i < samples; i++) {
-            const value = pcm.readInt16LE(i * 2) / 32768;
-            sum += value * value;
-        }
-        const db = 10 * Math.log10(Math.max(sum / Math.max(samples, 1), 1e-10));
+        const db = levelDb(pcm);
         if (db > this.thresholdDb) {
             this.above += 1;
             this.below = 0;

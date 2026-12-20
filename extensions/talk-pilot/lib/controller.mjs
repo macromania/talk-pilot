@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { FfmpegAudio, NativeAudio } from "./audio.mjs";
+import { FfmpegAudio, NativeAudio, SPEECH_DB, levelDb } from "./audio.mjs";
 import { getAzureToken } from "./azure-token.mjs";
 import { debugLogPath, liveSessionsUrl, loadConfig, saveConfig } from "./config.mjs";
 import { buildInstructions, greetingInput, readAloudInstruction } from "./instructions.mjs";
@@ -19,6 +19,8 @@ const SUMMARY_MAX_CHARS = 1600;
 const USER_GAP_MS = 800;
 const MAX_READ_ATTEMPTS = 3;
 const RECENT_DELIVERY_MS = 60_000;
+// Quiet audio after speech that is still played, so pauses between sentences stay.
+const TRAILING_QUIET_MS = 1000;
 
 const DEFAULT_TIMING = Object.freeze({
     // Playback quiet this long means GPT-Live finished a piece.
@@ -99,7 +101,8 @@ export class TalkController {
         this.playbackActive = false;
         this.userSpeaking = false;
         this.userStoppedAt = 0;
-        this.lastAudioAt = 0;
+        this.lastSpeechAt = 0;
+        this.quietMs = Infinity;
         this.mutedUntil = 0;
         this.micBuffer = Buffer.alloc(0);
         this.streamedMessages = new Set();
@@ -191,8 +194,8 @@ export class TalkController {
     async #waitForSample(run) {
         const started = Date.now();
         while (this.run === run && Date.now() - started < this.timing.previewMaxMs) {
-            const spoken = this.lastAudioAt > 0;
-            const quiet = !this.playbackActive && Date.now() - this.lastAudioAt > this.timing.spokenIdleMs + 400;
+            const spoken = this.lastSpeechAt > 0;
+            const quiet = !this.playbackActive && Date.now() - this.lastSpeechAt > this.timing.spokenIdleMs + 400;
             if (spoken && quiet) return;
             await new Promise((resolve) => setTimeout(resolve, 100));
         }
@@ -404,10 +407,19 @@ export class TalkController {
             case "session.output_audio.delta": {
                 const now = Date.now();
                 const pcm = Buffer.from(event.delta, "base64");
-                this.lastAudioAt = now;
-                if (this.inFlight) {
-                    this.inFlight.gotAudio = true;
-                    this.inFlight.audioMs += pcm.length / 48;
+                const ms = pcm.length / 48;
+                // GPT-Live sends audio all the time, near-silent while it isn't speaking. Only speech
+                // counts as talking, and long quiet isn't played, so playback goes idle between replies.
+                if (levelDb(pcm) >= SPEECH_DB) {
+                    this.lastSpeechAt = now;
+                    this.quietMs = 0;
+                    if (this.inFlight) {
+                        this.inFlight.gotAudio = true;
+                        this.inFlight.audioMs += ms;
+                    }
+                } else {
+                    this.quietMs += ms;
+                    if (this.quietMs > TRAILING_QUIET_MS) break;
                 }
                 if (now >= this.mutedUntil) this.audio?.play(pcm);
                 break;
@@ -567,7 +579,7 @@ export class TalkController {
         if (!this.live?.started) return;
         const now = Date.now();
         if (this.inFlight && !this.#settle(now)) return;
-        const gptQuiet = !this.playbackActive && now - this.lastAudioAt > this.timing.spokenIdleMs;
+        const gptQuiet = !this.playbackActive && now - this.lastSpeechAt > this.timing.spokenIdleMs;
         if (!this.queue.length || !gptQuiet || this.userSpeaking || now - this.userStoppedAt < USER_GAP_MS) return;
         const max = this.config.readout.maxChunkChars;
         let content = this.queue.shift();
@@ -587,7 +599,7 @@ export class TalkController {
      */
     #settle(now) {
         const flight = this.inFlight;
-        const quiet = !this.playbackActive && now - this.lastAudioAt > this.timing.spokenIdleMs;
+        const quiet = !this.playbackActive && now - this.lastSpeechAt > this.timing.spokenIdleMs;
         if (flight.gotAudio && !quiet) return false;
         if (!flight.gotAudio && now - flight.sentAt < this.timing.retryAfterMs) return false;
         const verbatim = this.config.readout.mode === "verbatim";

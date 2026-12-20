@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { SPEECH_DB, levelDb } from "./audio.mjs";
 import { liveSessionsUrl } from "./config.mjs";
 import { sessionConfig } from "./controller.mjs";
 import { LiveClient } from "./live-client.mjs";
@@ -41,12 +42,13 @@ export async function renderSample({
 }) {
     const live = new LiveClientImpl({ url: liveSessionsUrl(config.endpoint), token });
     const chunks = [];
-    let lastAudioAt = 0;
+    let lastSpeechAt = 0;
     live.on("event", (event) => {
         if (event.type !== "session.output_audio.delta") return;
         const pcm = Buffer.from(event.delta, "base64");
         chunks.push(pcm);
-        lastAudioAt = Date.now();
+        // GPT-Live keeps sending near-silent audio after it finishes, so only speech counts.
+        if (levelDb(pcm) >= SPEECH_DB) lastSpeechAt = Date.now();
         onAudio(pcm);
     });
     await live.connect(sessionConfig({ ...config, voice, greeting: voiceSample(voice) }));
@@ -55,7 +57,7 @@ export async function renderSample({
         // GPT-Live's timeline only moves while input audio arrives, so keep sending silence.
         while (!signal?.aborted && Date.now() - started < maxMs) {
             live.appendAudio(SILENCE);
-            if (lastAudioAt && Date.now() - lastAudioAt > quietMs) break;
+            if (lastSpeechAt && Date.now() - lastSpeechAt > quietMs) break;
             await sleep(100);
         }
     } finally {

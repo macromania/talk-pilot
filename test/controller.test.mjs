@@ -7,6 +7,9 @@ import { test } from "node:test";
 import { TalkController } from "../extensions/talk-pilot/lib/controller.mjs";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// GPT-Live audio: speech is about -18 dBFS here; while idle GPT-Live sends digital silence.
+const speech = (bytes) => Buffer.alloc(bytes, 0x10).toString("base64");
+const idle = (bytes) => Buffer.alloc(bytes).toString("base64");
 
 async function until(predicate, timeoutMs = 3000) {
     const deadline = Date.now() + timeoutMs;
@@ -185,7 +188,7 @@ test("talking over the read-out stops it, and 'continue' resumes from there", as
     const { controller, live, session, audio } = await startedController();
     session.fire("assistant.message", { data: { messageId: "m2", content: "First part of the answer." } });
     await until(() => live.sent.filter((e) => e.type === "commentary").length === 1);
-    live.server({ type: "session.output_audio.delta", delta: Buffer.alloc(4800).toString("base64") });
+    live.server({ type: "session.output_audio.delta", delta: speech(4800) });
     audio.emit("playback_start");
     assert.equal(audio.played, 1);
 
@@ -271,7 +274,7 @@ test("an audio device change restarts audio and re-reads the interrupted piece",
     const { controller, live, session, audio: oldAudio } = await startedController();
     session.fire("assistant.message", { data: { messageId: "m1", content: "One." } });
     await until(() => live.sent.filter((e) => e.type === "commentary").length === 1);
-    live.server({ type: "session.output_audio.delta", delta: Buffer.alloc(4800).toString("base64") });
+    live.server({ type: "session.output_audio.delta", delta: speech(4800) });
     oldAudio.emit("playback_start");
     oldAudio.emit("exit", { code: 5 });
     await until(() => FakeAudio.last !== oldAudio);
@@ -286,7 +289,7 @@ test("text that streams in after the user talks over the read-out waits for cont
     const { controller, live, session, audio } = await startedController();
     session.fire("assistant.message_delta", { data: { messageId: "m1", deltaContent: "First sentence. " } });
     await until(() => live.sent.filter((e) => e.type === "commentary").length === 1);
-    live.server({ type: "session.output_audio.delta", delta: Buffer.alloc(4800).toString("base64") });
+    live.server({ type: "session.output_audio.delta", delta: speech(4800) });
     audio.emit("playback_start");
     audio.emit("barge_in");
     audio.emit("playback_idle");
@@ -335,7 +338,7 @@ const fast = { spokenIdleMs: 50, retryAfterMs: 300, previewMaxMs: 3000 };
 const sent = (live, type) => live.sent.filter((e) => e.type === type);
 
 function speak(live, audio, text) {
-    live.server({ type: "session.output_audio.delta", delta: Buffer.alloc(9600).toString("base64") });
+    live.server({ type: "session.output_audio.delta", delta: speech(9600) });
     audio.emit("playback_start");
     if (text) live.server({ type: "session.output_transcript.delta", delta: text });
     audio.emit("playback_idle");
@@ -370,6 +373,44 @@ test("a fully spoken reply is not repeated", async () => {
     assert.equal(sent(live, "instructions").length, 0);
     assert.equal(controller.inFlight, null);
     await controller.stop();
+});
+
+/** Sends idle audio the way GPT-Live does: 100 ms every 100 ms, for as long as the session runs. */
+function streamIdle(live) {
+    const timer = setInterval(() => live.server({ type: "session.output_audio.delta", delta: idle(4800) }), 100);
+    return () => clearInterval(timer);
+}
+
+test("each reply is read while GPT-Live streams idle audio", async () => {
+    const { controller, live, session, audio } = await startedController({ timing: { spokenIdleMs: 300, retryAfterMs: 2000 } });
+    const stopIdle = streamIdle(live);
+    try {
+        session.fire("assistant.message", { data: { messageId: "m1", content: "I'll gather the pipeline changes." } });
+        await until(() => sent(live, "commentary").length === 1);
+        assert.equal(audio.played, 0, "idle audio before speech is not played");
+
+        speak(live, audio, "I'll gather the pipeline changes.");
+        session.fire("assistant.message", { data: { messageId: "m2", content: "Now the pipeline layout." } });
+        await until(() => sent(live, "commentary").length === 2);
+        assert.equal(sent(live, "commentary")[1].content, "Now the pipeline layout.");
+        assert.equal(sent(live, "instructions").length, 0);
+    } finally {
+        stopIdle();
+        await controller.stop();
+    }
+});
+
+test("a short pause after speech plays, and idle audio after it doesn't", async () => {
+    const { controller, live, audio } = await startedController();
+    try {
+        live.server({ type: "session.output_audio.delta", delta: speech(4800) });
+        for (let i = 0; i < 15; i++) live.server({ type: "session.output_audio.delta", delta: idle(4800) });
+        assert.equal(audio.played, 1 + 10);
+        live.server({ type: "session.output_audio.delta", delta: speech(4800) });
+        assert.equal(audio.played, 12);
+    } finally {
+        await controller.stop();
+    }
 });
 
 test("an extra hand-off without words doesn't make GPT-Live ask the user to repeat", async () => {

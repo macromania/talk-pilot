@@ -29,11 +29,12 @@
    "say it again" made it ask the user to repeat a request already in the pane.
 6. Copilot's `assistant.message_delta` events feed the read-out filter. Finished sentences
    queue up and are sent to GPT-Live with `session.commentary.append`, tagged with the hand-off
-   ID, one piece at a time. The next piece goes out only when playback has been quiet for
-   500 ms and the user isn't talking, so an interruption can drop what hasn't been spoken.
-   Each piece is checked against GPT-Live's output transcript (or, without one, the amount of
-   audio played). Sentences it skipped are sent again with `session.instructions.append`,
-   the documented way to get exact wording, up to three tries in all.
+   ID, one piece at a time. The next piece goes out only when GPT-Live hasn't spoken for 500 ms,
+   playback has finished and the user isn't talking, so an interruption can drop what hasn't been
+   spoken. Each piece is checked against GPT-Live's output transcript (or, without one, the
+   amount of speech played). Sentences it skipped are sent again with
+   `session.instructions.append`, the documented way to get exact wording, up to three tries in
+   all.
 7. Tool starts are sent as `session.thinking.append`, so GPT-Live can answer "what are you
    doing?" without saying them unprompted.
 8. `/shush`, or saying "shush" or "stop listening", sends `session.close`, waits for
@@ -92,6 +93,13 @@ These cost time to discover; keep them in mind when you change the code.
   before a reply arrived, it acknowledged the reply and stayed silent for 40 seconds. In clean
   tests both commentary and instructions were read word for word, so the fix is to check and
   retry, not to switch channels.
+- **GPT-Live sends output audio all the time.** For the whole session it streams 100 ms of audio
+  every 100 ms. While it isn't speaking that audio is -80 dBFS or quieter (mostly digital
+  silence); its speech is -55 dBFS or louder, with pauses down to about -70 dBFS. Counting every
+  audio event as speech meant GPT-Live never looked finished, so no reply was read after the
+  first hand-off. Only audio at -60 dBFS or louder (`SPEECH_DB` in `lib/audio.mjs`) counts as
+  speech. Up to 1 s of quieter audio after speech still plays, to keep pauses between sentences;
+  the rest is not played, so the helper reports idle between replies.
 - **Azure accepts 38 of the 48 documented voices.** The newest ones (`yaz`, `orkun`, `aabha`,
   `yomna`, `nader`, `senda`, `lino`, `sandeul`, `bailin`, `tanyang`) fail with
   `invalid_voice_session_request`. `lib/voices.mjs` lists the accepted ones.

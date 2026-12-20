@@ -25,6 +25,25 @@ class SpeakingLive extends EventEmitter {
 
 const config = { ...DEFAULTS, endpoint: "https://res.openai.azure.com/" };
 
+/** Speaks, then keeps sending idle audio like GPT-Live does until the session closes. */
+class SpeakingThenIdleLive extends SpeakingLive {
+    async connect(session) {
+        const started = await super.connect(session);
+        this.timer = setInterval(() => this.emit("event", { type: "session.output_audio.delta", delta: Buffer.alloc(4800).toString("base64") }), 20);
+        return started;
+    }
+    async close() {
+        clearInterval(this.timer);
+        await super.close();
+    }
+}
+
+test("rendering ends once the sample is spoken, though GPT-Live keeps sending idle audio", async () => {
+    const started = Date.now();
+    await renderSample({ voice: "halo", config, token: "t", path: null, LiveClientImpl: SpeakingThenIdleLive, quietMs: 100, maxMs: 5000 });
+    assert.ok(Date.now() - started < 2000, `took ${Date.now() - started} ms`);
+});
+
 test("a rendered sample streams as it arrives and is cached for next time", async () => {
     const path = sampleCachePath("halo", config, mkdtempSync(join(tmpdir(), "talk-pilot-")));
     const streamed = [];
