@@ -21,9 +21,11 @@
 2. Microphone audio (PCM16, 24 kHz, mono) streams to GPT-Live in 50 ms batches.
 3. On `session.delegation.created`, the controller waits for the transcript to settle and takes
    the user's words since the previous hand-off. The event itself carries no text.
-4. "stop", "cancel" and "never mind" call `session.abort()` on the Copilot session. "continue"
-   re-queues an interrupted read-out. Anything else is typed into the Copilot pane with
-   `rex send` (text on stdin) and `rex send-key enter`, or sent with `session.send()` outside Rex.
+4. "stop", "cancel" and "never mind" stop the voice the same way the menu's Stop speaking does
+   (see Interruptions). Nothing in talk-pilot calls `session.abort()`: Copilot's turn keeps
+   running when you stop the voice or end the conversation. "continue" re-queues an interrupted
+   read-out. Anything else is typed into the Copilot pane with `rex send` (text on stdin) and
+   `rex send-key enter`, or sent with `session.send()` outside Rex.
 5. A hand-off without new words is answered quietly with `session.thinking.append`: GPT-Live
    often opens extra hand-offs right after one it already made, and answering those with
    "say it again" made it ask the user to repeat a request already in the pane.
@@ -59,8 +61,9 @@ wasn't spoken, and anything that streams in afterwards, waits until you say "con
 request or a new Copilot turn discards it. GPT-Live stops talking on its own because it hears
 you.
 
-Stop speaking from the menu doesn't involve your voice, so GPT-Live doesn't stop on its own.
-GPT-Live has no event that cancels speech, so the controller flushes playback, drops GPT-Live's audio, and sends `session.instructions.append`
+Stop speaking from the menu doesn't involve your voice, so GPT-Live doesn't stop on its own;
+saying "stop" takes the same path. GPT-Live has no event that cancels speech, so the
+controller flushes playback, drops GPT-Live's audio, and sends `session.instructions.append`
 asking it to stop without acknowledging. In testing it went quiet within one to three seconds.
 The dropped audio stays dropped until GPT-Live has been quiet for 1.5 seconds; its pauses
 between sentences are shorter. "continue" waits for the same quiet, so the rest is never read

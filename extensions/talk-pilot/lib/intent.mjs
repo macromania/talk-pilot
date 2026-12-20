@@ -18,7 +18,7 @@ export function isShushIntent(text) {
     return SHUSH.test(normalize(text));
 }
 
-/** True when the whole utterance asks to cancel the agent's current work, such as "stop" or "cancel that". */
+/** True when the whole utterance asks the voice to stop talking, such as "stop" or "never mind". */
 export function isStopIntent(text) {
     const said = normalize(text);
     return STOP.test(said) || NEVER_MIND.test(said);

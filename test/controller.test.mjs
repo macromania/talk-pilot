@@ -211,12 +211,22 @@ test("talking over the read-out stops it, and 'continue' resumes from there", as
     await controller.stop();
 });
 
-test("saying stop cancels the Copilot turn instead of typing it", async () => {
-    const { controller, live, session, typed } = await startedController();
+test("saying stop quiets the voice and leaves Copilot working", async () => {
+    const { controller, live, session, typed, audio } = await startedController();
+    session.fire("assistant.message", { data: { messageId: "m1", content: "First part of the answer." } });
+    await until(() => sent(live, "commentary").length === 1);
+    live.server({ type: "session.output_audio.delta", delta: speech(4800) });
+    audio.emit("playback_start");
     handOff(live, "Stop.", 3000);
-    await until(() => session.aborted === 1);
+    await until(() => sent(live, "thinking").some((e) => e.delegationId === "deleg_3000"));
+    assert.equal(session.aborted, 0);
     assert.equal(typed.length, 0);
+    assert.ok(audio.flushes >= 1);
+    assert.deepEqual(controller.remainder, ["First part of the answer."]);
+    session.fire("assistant.message", { data: { messageId: "m2", content: "Copilot is still going." } });
+    assert.deepEqual(controller.remainder, ["First part of the answer.", "Copilot is still going."]);
     await controller.stop();
+    assert.equal(session.aborted, 0);
 });
 
 test("/shush closes GPT-Live, stops audio and unsubscribes", async () => {
@@ -582,7 +592,7 @@ test("Stop speaking drops GPT-Live's audio, and Continue reading reads the rest"
 });
 
 test("a muted microphone stays muted through a voice change, and a new /talk starts unmuted", async () => {
-    const { controller, audio } = await startedController();
+    const { controller, audio, session } = await startedController();
     menu(audio, "mute");
     await controller.chooseVoice("meridian");
     const restarted = FakeAudio.last;
@@ -594,6 +604,7 @@ test("a muted microphone stays muted through a voice change, and a new /talk sta
     menu(restarted, "end");
     await until(() => controller.state === "idle");
     assert.ok(restarted.stopped);
+    assert.equal(session.aborted, 0);
     await controller.start();
     loudMic(FakeAudio.last);
     assert.deepEqual(micSent(FakeLive.last), [false]);

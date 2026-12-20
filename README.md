@@ -26,8 +26,8 @@ you ──mic──► echo-cancelling audio helper ──► GPT-Live (Azure) �
 | Any request, for example "run the unit tests" | Typed into the Copilot pane and sent. The reply is read aloud. |
 | Anything while it reads | Reading stops at once, and GPT-Live listens. |
 | "continue" or "go on" | Reading resumes where you interrupted it. |
-| "stop", "cancel", or "never mind" | Copilot's current turn is cancelled. |
-| "shush" or "stop listening" | The conversation ends, even while Copilot is working. |
+| "stop", "cancel", or "never mind" | The voice stops talking. Copilot keeps working; say "continue" to hear the rest. |
+| "shush" or "stop listening" | The conversation ends, even while Copilot is working. Copilot's work isn't cancelled. |
 | "slower", "shorter", "repeat that" | GPT-Live adjusts how it speaks. |
 
 Every reply is read in full. Code blocks, diffs, shell commands, URLs and Markdown syntax are
@@ -42,6 +42,9 @@ again for any sentence it left out. Set `readout.mode` to `summary` for short su
 | `/talk-voice` | Opens a voice picker below Copilot. Each voice speaks as you move to it; Enter keeps it. |
 | `/talk-voice meridian` | Sets a voice by name and plays its sample. `/talk voice …` works too. |
 | `/shush` | Stops listening. The CLI holds slash commands while Copilot is working, so say "shush" then. |
+
+No talk-pilot command, and nothing you say, cancels Copilot's work. To cancel a turn, press Esc
+in the CLI.
 
 ## Menu bar
 

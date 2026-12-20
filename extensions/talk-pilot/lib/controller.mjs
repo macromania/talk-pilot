@@ -191,7 +191,7 @@ export class TalkController {
             const echo = audio.echoCancelled ? "" : " No echo cancellation: use headphones.";
             const muted = this.userMuted ? " The microphone is muted; unmute it from the menu bar." : "";
             await this.#log(
-                `listening with ${config.voice}. Your requests are ${how}. Say "stop" to cancel a turn, "shush" to end.${echo}${muted}`,
+                `listening with ${config.voice}. Your requests are ${how}. Say "stop" to quiet the voice, "continue" to resume, "shush" to end.${echo}${muted}`,
             );
         } catch (error) {
             // A stop during startup already cleaned up; its errors are expected.
@@ -590,10 +590,12 @@ export class TalkController {
             return;
         }
         if (isStopIntent(text)) {
-            this.#dropReadout();
-            await this.session.abort().catch(() => {});
-            if (this.run !== run) return;
-            this.live?.commentary("Stopped. The agent's current turn was cancelled.", id);
+            // Only the voice stops; Copilot's turn keeps running.
+            this.#silence();
+            this.live?.thinking(
+                "The user said stop, so you stopped talking. The coding agent keeps working; the rest of its reply waits until the user says continue.",
+                id,
+            );
             return;
         }
         if (isContinueIntent(text)) {
