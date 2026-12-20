@@ -4,7 +4,8 @@ Talk to GitHub Copilot CLI instead of typing, and listen to its replies instead 
 
 talk-pilot is a Copilot CLI plugin. `/talk` opens a voice conversation with **GPT-Live** on your
 own Azure resource, signed in with your current `az login`. When you ask for something, it types
-your words into the Copilot pane through Rex and presses Enter. While Copilot
+your words into the Copilot pane through [Rex](https://www.superlogical.com/rex/docs/what-is-rex)
+and presses Enter. While Copilot
 streams its answer, GPT-Live reads it aloud. Talk over it to interrupt. `/shush` ends the
 conversation.
 
@@ -48,8 +49,8 @@ again for any sentence it left out. Set `readout.mode` to `summary` for short su
   helper is built from source on first use.
 - GitHub Copilot CLI with extensions on: run `/settings experimental on` once.
 - An Azure subscription and `az login`. API keys are not used.
-- Rex to type requests into the pane. Outside Rex, requests are sent to the
-  session directly.
+- [Rex](https://www.superlogical.com/rex/docs/what-is-rex), a terminal app, to type requests
+  into the pane. Outside Rex, requests are sent to the session directly.
 
 ## Set up
 
@@ -93,6 +94,21 @@ Settings live in `~/.config/talk-pilot/config.json`. The deploy script writes `e
 
 `readout.mode` is `verbatim` (default, word for word without code), `summary` (one or two
 sentences per reply), or `off` (only says that a reply arrived, and reads questions).
+
+## Security and privacy
+
+- **Anyone the microphone hears can give Copilot instructions.** That includes other people
+  and audio from other apps: echo cancellation removes only talk-pilot's own voice. Requests
+  are typed into whatever the Copilot pane shows, including an open question or approval
+  prompt. With `--allow-all` or `--yolo`, Copilot carries them out without asking. Say "shush"
+  when you step away.
+- **What goes to Azure:** your microphone audio while `/talk` is on, and Copilot's replies
+  without code blocks, diffs, commands and URLs, so GPT-Live can read them. Replies can still
+  quote your files in prose. Sessions aren't stored.
+- **Sign-in:** talk-pilot uses a token from your `az login` for each session and stores
+  nothing. The Bicep turns API keys off on the Foundry resource.
+- **Debug log:** off by default. With `debug` on, `~/Library/Logs/talk-pilot/debug.log` records
+  what you said and what was read aloud.
 
 ## Cost
 
