@@ -10,6 +10,7 @@ import { getAzureToken } from "../extensions/talk-pilot/lib/azure-token.mjs";
 import { liveSessionsUrl, loadConfig } from "../extensions/talk-pilot/lib/config.mjs";
 import { sessionConfig } from "../extensions/talk-pilot/lib/controller.mjs";
 import { LiveClient } from "../extensions/talk-pilot/lib/live-client.mjs";
+import { TranscriptTracker } from "../extensions/talk-pilot/lib/turns.mjs";
 
 const REQUEST = process.argv[2] ?? "Please list the files in this folder.";
 const REPLY = "There are three files here: the readme, the package file, and the license.";
@@ -45,10 +46,14 @@ if (problems.length) {
 const result = { request: REQUEST, userTranscript: "", delegation: null, assistantTranscript: "", audioSeconds: 0, errors: [] };
 const { token } = await getAzureToken({ azCommand: config.azCommand });
 const live = new LiveClient({ url: liveSessionsUrl(config.endpoint), token });
+const tracker = new TranscriptTracker();
 let afterReply = false;
 let replyAudioBytes = 0;
 live.on("event", (event) => {
-    if (event.type === "session.input_transcript.delta") result.userTranscript += event.delta;
+    if (event.type === "session.input_transcript.delta") {
+        result.userTranscript += event.delta;
+        tracker.addUser(event);
+    }
     else if (event.type === "session.output_transcript.delta") result.assistantTranscript += event.delta;
     else if (event.type === "session.output_audio.delta") {
         const bytes = Buffer.from(event.delta, "base64").length;
@@ -66,6 +71,8 @@ await streamRealtime(live, speechPcm(REQUEST));
 for (let i = 0; i < 80 && !result.delegation; i++) await streamRealtime(live, silence);
 
 if (result.delegation) {
+    while (tracker.quietFor() < 600) await streamRealtime(live, silence);
+    result.extractedRequest = tracker.takeRequest(result.delegation.offset_ms);
     afterReply = true;
     live.commentary(REPLY, result.delegation.delegation.id);
     for (let i = 0; i < 100 && replyAudioBytes < 48000 * 2; i++) await streamRealtime(live, silence);
@@ -76,6 +83,8 @@ result.audioSeconds = +result.audioSeconds.toFixed(1);
 result.usage = await live.close();
 
 console.log(JSON.stringify(result, null, 2));
-const ok = result.userTranscript.trim() && result.delegation && result.replyAudioSeconds > 1 && result.errors.length === 0;
+const words = (text) => String(text ?? "").toLowerCase().replace(/[^a-z ]/g, "").trim();
+const ok =
+    words(result.extractedRequest) === words(REQUEST) && result.replyAudioSeconds > 1 && result.errors.length === 0;
 console.log(ok ? "SMOKE PASSED" : "SMOKE FAILED");
 process.exit(ok ? 0 : 1);
