@@ -4,7 +4,7 @@ import { FfmpegAudio, NativeAudio } from "./audio.mjs";
 import { getAzureToken } from "./azure-token.mjs";
 import { debugLogPath, liveSessionsUrl, loadConfig } from "./config.mjs";
 import { buildInstructions, greetingInput, readAloudInstruction } from "./instructions.mjs";
-import { isContinueIntent, isStopIntent, toComposerLine } from "./intent.mjs";
+import { isContinueIntent, isShushIntent, isStopIntent, toComposerLine } from "./intent.mjs";
 import { LiveClient } from "./live-client.mjs";
 import { ensureNativeHelper } from "./native-build.mjs";
 import { ReadoutChunker, speakableText, splitSentences, unspokenSentences } from "./readout.mjs";
@@ -147,7 +147,7 @@ export class TalkController {
             this.state = "running";
             const how = this.#inputMethod() === "rex" ? "typed into this pane" : "sent to Copilot";
             const echo = audio.echoCancelled ? "" : " No echo cancellation: use headphones.";
-            await this.#log(`listening. Talk to Copilot; your requests are ${how}. Say "stop" to cancel a turn, /shush to end.${echo}`);
+            await this.#log(`listening. Your requests are ${how}. Say "stop" to cancel a turn, "shush" to end.${echo}`);
         } catch (error) {
             // A stop during startup already cleaned up; its errors are expected.
             if (!current()) return;
@@ -304,13 +304,18 @@ export class TalkController {
                 if (now >= this.mutedUntil) this.audio?.play(pcm);
                 break;
             }
-            case "session.input_transcript.delta":
+            case "session.input_transcript.delta": {
                 this.#debug(`heard: ${JSON.stringify(event.delta)}`);
-                this.tracker.addUser(event);
-                if (this.audio?.echoCancelled && this.inFlight?.gotAudio && this.playbackActive) {
-                    this.#interruptReadout("transcript");
+                const words = this.tracker.addUser(event);
+                if (!words) break;
+                if (isShushIntent(this.tracker.pendingText())) {
+                    this.stop("voice stopped");
+                    break;
                 }
+                // Without echo cancellation the microphone hears GPT-Live, so only trust it with it on.
+                if (this.audio?.echoCancelled && this.inFlight) this.#interruptReadout("transcript");
                 break;
+            }
             case "session.delegation.created":
                 this.#onDelegation(event, run).catch((error) => this.#log(`hand-off failed: ${error.message}`, "error"));
                 break;
@@ -358,6 +363,10 @@ export class TalkController {
                     : "No words reached the agent with this hand-off. Ask the user to repeat only if they clearly asked for something new.",
                 id,
             );
+            return;
+        }
+        if (isShushIntent(text)) {
+            await this.stop("voice stopped");
             return;
         }
         if (isStopIntent(text)) {

@@ -11,6 +11,13 @@ const STOP =
 const NEVER_MIND = /^(oh |ok |okay )?(never ?mind|forget it|forget that)( please)?$/;
 const CONTINUE = /^(ok |okay |please )?(continue|go on|keep going|carry on|resume)( (reading|please|from there))*( please)?$/;
 
+const SHUSH = /^(ok |okay |please )?(shush+|sh+|hush|stop listening|end (the )?(voice|call|conversation)|hang up)( now| please)*$/;
+
+/** True when the whole utterance asks to end the voice conversation, such as "shush" or "stop listening". */
+export function isShushIntent(text) {
+    return SHUSH.test(normalize(text));
+}
+
 /** True when the whole utterance asks to cancel the agent's current work, such as "stop" or "cancel that". */
 export function isStopIntent(text) {
     const said = normalize(text);

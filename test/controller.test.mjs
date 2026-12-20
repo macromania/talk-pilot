@@ -372,3 +372,11 @@ test("an extra hand-off without words doesn't make GPT-Live ask the user to repe
     assert.equal(typed.length, 1);
     await controller.stop();
 });
+
+test("saying shush ends the conversation even while Copilot is working", async () => {
+    const { controller, live, audio } = await startedController();
+    live.server({ type: "session.input_transcript.delta", delta: " Shush", start_ms: 1000, end_ms: 1300 });
+    live.server({ type: "session.input_transcript.delta", delta: ".", start_ms: 1300, end_ms: 1400 });
+    await until(() => controller.state === "idle");
+    assert.ok(audio.stopped && live.closed);
+});

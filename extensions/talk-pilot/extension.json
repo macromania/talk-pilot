@@ -8,7 +8,7 @@
     },
     {
       "name": "shush",
-      "description": "Stop the voice conversation started with /talk."
+      "description": "Stop the voice conversation. While Copilot is working, say \"shush\" instead: the CLI holds slash commands until the turn ends."
     }
   ]
 }

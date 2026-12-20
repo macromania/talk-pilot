@@ -24,7 +24,7 @@ export function buildInstructions(config) {
         "Handing requests to the agent:",
         "- Delegate every request, question, or instruction about code, files, commands, tools, the repository, or the computer. Delegate as soon as the user finishes the request.",
         "- Never answer those yourself and never invent results. Only the agent can see the user's files and run commands.",
-        "- Also delegate when the user says stop, cancel, never mind, or continue.",
+        "- Also delegate when the user says stop, cancel, never mind, continue, shush, or stop listening.",
         "- Handle only conversation control yourself, such as greetings, repeat that, slower, faster, or shorter.",
         "- When you delegate, say at most two or three words, such as \"On it.\", then stay quiet until commentary arrives.",
         "",

@@ -10,16 +10,38 @@ export class TranscriptTracker {
         this.user = [];
         this.cutMs = 0;
         this.lastUserArrival = 0;
+        this.inAnnotation = false;
     }
 
+    /**
+     * Adds a fragment of the user's speech and returns its words. Sound annotations such as
+     * "[cough]" are dropped, even when they span fragments.
+     */
     addUser(event, now = Date.now()) {
-        if (typeof event?.delta !== "string") return;
+        if (typeof event?.delta !== "string") return "";
+        let text = "";
+        for (const char of event.delta) {
+            if (char === "[") this.inAnnotation = true;
+            else if (char === "]") this.inAnnotation = false;
+            else if (!this.inAnnotation) text += char;
+        }
+        if (!/[\p{L}\p{N}]/u.test(text)) return "";
         this.user.push({
-            text: event.delta,
+            text,
             start: Number.isFinite(event.start_ms) ? event.start_ms : Number.MAX_SAFE_INTEGER,
             end: Number.isFinite(event.end_ms) ? event.end_ms : Number.MAX_SAFE_INTEGER,
         });
         this.lastUserArrival = now;
+        return text;
+    }
+
+    /** The user's words that no hand-off has taken yet, joined. */
+    pendingText() {
+        return this.user
+            .map((f) => f.text)
+            .join("")
+            .replace(/\s+/g, " ")
+            .trim();
     }
 
     /** Returns the user's words that belong to a hand-off created at offsetMs and consumes them. */
