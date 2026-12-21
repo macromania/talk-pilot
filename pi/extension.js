@@ -16,26 +16,48 @@ export function createPiSession(pi) {
     let context;
     let sequence = 0;
     let messageId = null;
+    let lastContentIndex = null;
+    let unavailable = null;
     const bindContext = (ctx) => { context = ctx; };
     const currentMessage = () => messageId ??= `pi-${++sequence}`;
 
-    pi.on("session_start", (_event, ctx) => bindContext(ctx));
+    const available = (_event, ctx) => {
+        bindContext(ctx);
+        unavailable = null;
+    };
+    for (const type of ["session_start", "session_compact", "session_compact_failed", "session_tree", "before_agent_start"]) {
+        pi.on(type, available);
+    }
+    pi.on("session_before_compact", (event, ctx) => {
+        bindContext(ctx);
+        if (event.reason === "manual") unavailable = "compacting the session";
+    });
+    pi.on("session_before_tree", (_event, ctx) => {
+        bindContext(ctx);
+        unavailable = "navigating the session tree";
+    });
     pi.on("message_start", (event, ctx) => {
         bindContext(ctx);
-        if (event.message.role === "assistant") messageId = `pi-${++sequence}`;
-        else if (event.message.role === "user") events.emit("user.message", { data: { content: messageText(event.message) } });
+        if (event.message.role === "assistant") {
+            messageId = `pi-${++sequence}`;
+            lastContentIndex = null;
+        } else if (event.message.role === "user") events.emit("user.message", { data: { content: messageText(event.message) } });
     });
     pi.on("message_update", (event, ctx) => {
         bindContext(ctx);
         const delta = event.assistantMessageEvent;
         if (event.message.role !== "assistant" || delta.type !== "text_delta") return;
-        events.emit("assistant.message_delta", { data: { messageId: currentMessage(), deltaContent: delta.delta } });
+        // Match messageText(): a new text block starts on a new line, so fences stay fences.
+        const separator = lastContentIndex !== null && lastContentIndex !== delta.contentIndex ? "\n" : "";
+        lastContentIndex = delta.contentIndex;
+        events.emit("assistant.message_delta", { data: { messageId: currentMessage(), deltaContent: separator + delta.delta } });
     });
     pi.on("message_end", (event, ctx) => {
         bindContext(ctx);
         if (event.message.role !== "assistant") return;
         events.emit("assistant.message", { data: { messageId: currentMessage(), content: messageText(event.message) } });
         messageId = null;
+        lastContentIndex = null;
     });
     pi.on("tool_execution_start", (event, ctx) => {
         bindContext(ctx);
@@ -62,8 +84,15 @@ export function createPiSession(pi) {
             return () => events.off(type, handler);
         },
         async send({ prompt }) {
+            if (!context?.model) throw new Error("No model selected in Pi. Select one with /model and repeat your request.");
+            // A cancelled /tree may emit no completion event. Idle or a new run clears stale state.
+            if (unavailable && !context.isIdle()) {
+                throw new Error(`Pi is ${unavailable}; your request was not sent. Wait for it to finish and repeat your request.`);
+            }
+            unavailable = null;
+            // Pi returns void, not a delivery acknowledgement. Guard known rejection states above.
             // Follow-ups never cancel the current work. Do not expand spoken text as slash commands.
-            await pi.sendUserMessage(prompt, { deliverAs: "followUp" });
+            pi.sendUserMessage(prompt, { deliverAs: "followUp" });
         },
     };
 }

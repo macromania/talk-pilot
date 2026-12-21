@@ -6,6 +6,8 @@ export function fakePi() {
     const selections = [];
     const ctx = {
         hasUI: true,
+        model: { id: "test-model" },
+        isIdle: () => true,
         ui: {
             notify: (message, level) => notifications.push({ message, level }),
             async select(title, options) {

@@ -39,6 +39,68 @@ test("Pi streams only assistant text, with a unique ID per message and no thinki
     assert.notEqual(messages[0].messageId, messages[1].messageId);
 });
 
+test("Pi separates text blocks, not deltas within a block, and resets at each message", async () => {
+    const pi = fakePi();
+    const session = createPiSession(pi);
+    const deltas = [];
+    session.on("assistant.message_delta", (event) => deltas.push(event.data.deltaContent));
+    const delta = (contentIndex, text) => pi.fire("message_update", {
+        message: assistant(text), assistantMessageEvent: { type: "text_delta", contentIndex, delta: text },
+    });
+    await pi.fire("message_start", { message: assistant("") });
+    await delta(0, "First");
+    await delta(0, " block.");
+    await delta(2, "```js\n");
+    await delta(2, "code\n```\nAfter code.");
+    await pi.fire("message_end", { message: assistant("First block.\n```js\ncode\n```\nAfter code.") });
+    await pi.fire("message_start", { message: assistant("") });
+    await delta(1, "New message.");
+    assert.deepEqual(deltas, ["First", " block.", "\n```js\n", "code\n```\nAfter code.", "New message."]);
+});
+
+test("Pi refuses requests without a model", async () => {
+    const pi = fakePi();
+    const session = createPiSession(pi);
+    pi.ctx.model = undefined;
+    await pi.fire("session_start");
+    await assert.rejects(session.send({ prompt: "Run tests" }), /No model selected in Pi/);
+    assert.deepEqual(pi.sent, []);
+});
+
+test("Pi refuses requests during manual compaction and tree navigation, then recovers", async () => {
+    for (const [before, after] of [
+        ["session_before_compact", "session_compact"],
+        ["session_before_compact", "session_compact_failed"],
+        ["session_before_tree", "session_tree"],
+    ]) {
+        const pi = fakePi();
+        const session = createPiSession(pi);
+        pi.ctx.isIdle = () => false;
+        await pi.fire(before, { reason: "manual" });
+        await assert.rejects(session.send({ prompt: "Run tests" }), /your request was not sent/);
+        assert.deepEqual(pi.sent, []);
+        await pi.fire(after);
+        await session.send({ prompt: "Run tests" });
+        assert.equal(pi.sent.length, 1, after);
+    }
+});
+
+test("Pi does not block requests after cancelled tree navigation or during automatic compaction", async () => {
+    const pi = fakePi();
+    const session = createPiSession(pi);
+    await pi.fire("session_before_tree");
+    // Cancelled /tree has no completion event, but Pi becomes idle again.
+    await session.send({ prompt: "First request" });
+    await pi.fire("session_before_tree");
+    pi.ctx.isIdle = () => false;
+    // A new run also proves the earlier navigation has ended.
+    await pi.fire("before_agent_start");
+    await session.send({ prompt: "Second request" });
+    await pi.fire("session_before_compact", { reason: "threshold" });
+    await session.send({ prompt: "Third request" });
+    assert.equal(pi.sent.length, 3);
+});
+
 test("Pi events can be unsubscribed and direct requests use non-cancelling follow-up delivery", async () => {
     const pi = fakePi();
     const session = createPiSession(pi);

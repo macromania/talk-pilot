@@ -224,6 +224,63 @@ test("Pi streams through the controller's prose filter without duplicate final t
     }
 });
 
+for (const mode of ["verbatim", "summary", "off"]) {
+    test(`Pi text-block boundaries keep fenced code out of Azure commentary (${mode})`, async () => {
+        const pi = fakePi();
+        const session = createPiSession(pi);
+        await pi.fire("session_start");
+        const { controller, live } = await startedController({ session });
+        try {
+            controller.config.readout = { ...controller.config.readout, mode };
+            const first = "Here is the change I made.";
+            const second = "```js\nconst token = readSecret();\n```\nThe tests pass now.";
+            const message = { role: "assistant", content: [
+                { type: "text", text: first },
+                { type: "thinking", thinking: "Private reasoning" },
+                { type: "text", text: second },
+            ] };
+            const update = (type, contentIndex, delta) => pi.fire("message_update", {
+                message, assistantMessageEvent: { type, contentIndex, delta },
+            });
+            await pi.fire("message_start", { message: { role: "assistant", content: [] } });
+            await update("text_delta", 0, first);
+            await update("thinking_delta", 1, "Private reasoning");
+            await update("text_delta", 2, "```js\n");
+            await update("text_delta", 2, "const token = readSecret();\n```\nThe tests pass now.");
+            await pi.fire("message_end", { message });
+            await until(() => live.sent.some((event) => event.type === "commentary"));
+            const spoken = live.sent.filter((event) => event.type === "commentary").map((event) => event.content).join(" ");
+            assert.equal(spoken, "Here is the change I made. The tests pass now.");
+            assert.ok(!JSON.stringify(live.sent).includes("readSecret"));
+            assert.ok(!JSON.stringify(live.sent).includes("Private reasoning"));
+        } finally {
+            await controller.stop();
+        }
+    });
+}
+
+test("Pi's known rejection states are logged without telling GPT-Live the request was sent", async () => {
+    for (const reason of ["compact", "tree", "model"]) {
+        const pi = fakePi();
+        const session = createPiSession(pi);
+        await pi.fire("session_start");
+        const { controller, live } = await startedController({ session });
+        try {
+            if (reason === "model") pi.ctx.model = undefined;
+            else {
+                pi.ctx.isIdle = () => false;
+                await pi.fire(`session_before_${reason}`, { reason: "manual" });
+            }
+            handOff(live, "run the unit tests", 2000);
+            await until(() => pi.notifications.some((note) => /hand-off failed/.test(note.message)));
+            assert.deepEqual(pi.sent, []);
+            assert.ok(!live.sent.some((event) => event.content?.startsWith("Sent to the coding agent")));
+        } finally {
+            await controller.stop();
+        }
+    }
+});
+
 test("streamed Copilot text is read through GPT-Live without code, tied to the hand-off", async () => {
     const { controller, live, session } = await startedController();
     handOff(live, "fix the bug", 2000);
