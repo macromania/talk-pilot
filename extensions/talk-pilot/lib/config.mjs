@@ -24,12 +24,14 @@ export const DEFAULTS = Object.freeze({
     menuBar: true,
     azCommand: "az",
     rexCommand: "rex",
+    cmuxCommand: "cmux",
+    herdrCommand: "herdr",
     debug: false,
     debugLog: "",
 });
 
 const READOUT_MODES = ["verbatim", "summary", "off"];
-const INPUT_METHODS = ["auto", "rex", "sdk"];
+const INPUT_METHODS = ["auto", "rex", "cmux", "herdr", "sdk"];
 const AUDIO_BACKENDS = ["auto", "native", "ffmpeg"];
 const EAGERNESS = ["low", "medium", "high"];
 

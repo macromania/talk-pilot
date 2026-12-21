@@ -3,9 +3,9 @@
 Talk to GitHub Copilot CLI instead of typing, and listen to its replies instead of reading them.
 
 talk-pilot is a Copilot CLI plugin. `/talk` opens a voice conversation with **GPT-Live** on your
-own Azure resource, signed in with your current `az login`. When you ask for something, it types
-your words into the Copilot pane through [Rex](https://www.superlogical.com/rex/docs/what-is-rex)
-and presses Enter. While Copilot streams its answer, GPT-Live reads it aloud. Talk over it to
+own Azure resource, signed in with your current `az login`. When you ask for something, your
+words go into Copilot: typed into the Copilot pane in Rex, cmux or herdr, or sent to the session
+directly in any other terminal. While Copilot streams its answer, GPT-Live reads it aloud. Talk over it to
 interrupt, or use the menu bar icon to mute your microphone or stop the voice. Copilot keeps
 working either way. `/shush` ends the conversation.
 
@@ -18,7 +18,7 @@ answer aloud as it streamed in.
 you ──mic──► echo-cancelling audio helper ──► GPT-Live (Azure) ──► speakers
                                                    │ hand-off
                                                    ▼
-                          rex send → Copilot pane → streamed reply
+                    typed into the Copilot pane → streamed reply
                                                    │ prose only, no code
                                                    ▼
                                    GPT-Live reads it aloud
@@ -44,7 +44,7 @@ again for any sentence it left out. Set `readout.mode` to `summary` for short su
 | Command | What it does |
 | --- | --- |
 | `/talk` | Starts listening. |
-| `/talk-voice` | Opens a voice picker below Copilot. Each voice speaks as you move to it; Enter keeps it. |
+| `/talk-voice` | Opens a voice picker below Copilot in Rex, cmux or herdr. Each voice speaks as you move to it; Enter keeps it. In other terminals, Copilot's own list opens and you hear the voice after picking it. |
 | `/talk-voice meridian` | Sets a voice by name and plays its sample. `/talk voice …` works too. |
 | `/shush` | Stops listening. The CLI holds slash commands while Copilot is working, so say "shush" then. |
 
@@ -76,8 +76,12 @@ Set `menuBar` to `false` in the config to hide the icon.
   helper is built from source on first use.
 - GitHub Copilot CLI with extensions on: run `/settings experimental on` once.
 - An Azure subscription and `az login`. API keys are not used.
-- [Rex](https://www.superlogical.com/rex/docs/what-is-rex), a terminal app, to type requests
-  into the pane. Outside Rex, requests are sent to the session directly.
+- Any macOS terminal. In [Rex](https://www.superlogical.com/rex/docs/what-is-rex),
+  [cmux](https://cmux.com) and [herdr](https://herdr.dev), your words are typed into the Copilot
+  pane, so you can also answer Copilot's questions by voice, and `/talk-voice` opens below
+  Copilot. In other terminals, such as Terminal, iTerm2 or Ghostty, your words are sent to the
+  session directly. There, while Copilot waits on a question, they queue as your next message,
+  and you answer the question with the keyboard.
 
 ## Set up
 
@@ -124,9 +128,9 @@ sentences per reply), or `off` (only says that a reply arrived, and reads questi
 ## Security and privacy
 
 - **Anyone the microphone hears can give Copilot instructions.** That includes other people
-  and audio from other apps: echo cancellation removes only talk-pilot's own voice. Requests
-  are typed into whatever the Copilot pane shows, including an open question or approval
-  prompt. With `--allow-all` or `--yolo`, Copilot carries them out without asking. Say "shush"
+  and audio from other apps: echo cancellation removes only talk-pilot's own voice. In Rex,
+  cmux and herdr, requests are typed into whatever the Copilot pane shows, including an open
+  question or approval prompt. With `--allow-all` or `--yolo`, Copilot carries them out without asking. Say "shush"
   or mute the microphone from the menu bar when you step away.
 - **What goes to Azure:** your microphone audio while `/talk` is on, and Copilot's replies
   without code blocks, diffs, commands and URLs, so GPT-Live can read them. Replies can still

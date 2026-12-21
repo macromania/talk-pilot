@@ -119,7 +119,7 @@ function fakeSession() {
     return session;
 }
 
-async function startedController({ rexBlock = "block:test", timing = {}, start = true, deps = {} } = {}) {
+async function startedController({ rexBlock = "block:test", env = {}, timing = {}, start = true, deps = {} } = {}) {
     const dir = mkdtempSync(join(tmpdir(), "talk-pilot-"));
     const configFile = join(dir, "config.json");
     writeFileSync(configFile, JSON.stringify({ endpoint: "https://res.openai.azure.com/", greeting: "" }));
@@ -128,13 +128,13 @@ async function startedController({ rexBlock = "block:test", timing = {}, start =
     const controller = new TalkController({
         session,
         pluginRoot: dir,
-        env: { TALK_PILOT_CONFIG: configFile, ...(rexBlock ? { REX_BLOCK: rexBlock } : {}) },
+        env: { TALK_PILOT_CONFIG: configFile, ...(rexBlock ? { REX_BLOCK: rexBlock, TERM_PROGRAM: "rex" } : {}), ...env },
         deps: {
             getAzureToken: async () => ({ token: "token" }),
             ensureNativeHelper: async () => "/bin/true",
             NativeAudio: FakeAudio,
             LiveClient: FakeLive,
-            typeIntoPane: async (text, options) => typed.push({ text, block: options.block }),
+            typeIntoPane: async (text, options) => typed.push({ text, terminal: options.terminal }),
             findNode: () => null,
             ...deps,
         },
@@ -159,8 +159,16 @@ test("a hand-off types the spoken request into the Rex pane", async () => {
 
     handOff(live, "run the unit tests", 2000);
     await until(() => typed.length === 1);
-    assert.deepEqual(typed[0], { text: "run the unit tests", block: "block:test" });
+    assert.deepEqual(typed[0], { text: "run the unit tests", terminal: { kind: "rex", pane: "block:test" } });
     await until(() => live.sent.some((e) => e.type === "thinking" && e.delegationId === "deleg_2000"));
+    await controller.stop();
+});
+
+test("in herdr inside Rex, the request is typed into Copilot's herdr pane", async () => {
+    const { controller, live, typed } = await startedController({ env: { TERM_PROGRAM: "herdr", HERDR_ENV: "1", HERDR_PANE_ID: "w1:p2" } });
+    handOff(live, "run the unit tests", 2000);
+    await until(() => typed.length === 1);
+    assert.deepEqual(typed[0].terminal, { kind: "herdr", pane: "w1:p2" });
     await controller.stop();
 });
 
@@ -328,7 +336,7 @@ test("debug writes hand-offs and read-out to the debug log", async () => {
     const controller = new TalkController({
         session,
         pluginRoot: dir,
-        env: { TALK_PILOT_CONFIG: configFile, REX_BLOCK: "block:test" },
+        env: { TALK_PILOT_CONFIG: configFile, REX_BLOCK: "block:test", TERM_PROGRAM: "rex" },
         deps: {
             getAzureToken: async () => ({ token: "token" }),
             ensureNativeHelper: async () => "/bin/true",
@@ -478,6 +486,13 @@ test("/talk voice picks from a list and plays a short sample when not talking", 
     assert.equal(JSON.parse(readFileSync(configFile, "utf8")).voice, "halo");
 });
 
+test("/talk-voice reports a config file it can't read instead of crashing", async () => {
+    const { controller, session, configFile } = await startedController({ start: false });
+    writeFileSync(configFile, "{ not json");
+    await controller.chooseVoice("");
+    assert.match(session.logs.at(-1), /Could not read .*config\.json/);
+});
+
 test("an unknown voice is reported and not saved", async () => {
     const { controller, session, configFile } = await startedController({ start: false });
     await controller.chooseVoice("robot");
@@ -494,7 +509,7 @@ test("in Rex, /talk voice opens the picker pane, mutes the microphone, and appli
     };
     const { controller, live: first, configFile } = await startedController({ deps: { findNode: () => "/usr/bin/node", openVoicePicker: picker } });
     await controller.chooseVoice("");
-    assert.equal(opened.block, "block:test");
+    assert.deepEqual(opened.terminal, { kind: "rex", pane: "block:test" });
     assert.match(opened.script, /extensions\/talk-pilot\/voice-picker\.mjs$/);
     assert.deepEqual(first.sent.filter((e) => e.type === "audio").map((e) => e.silent), [true]);
     assert.equal(JSON.parse(readFileSync(configFile, "utf8")).voice, "vesper");

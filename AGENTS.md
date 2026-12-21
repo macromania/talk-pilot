@@ -11,7 +11,8 @@ This file is a map. Details live in `docs/`.
 - `extensions/talk-pilot/extension.mjs`: registers `/talk` and `/shush`. Command metadata comes
   from `extension.json`; keep both in sync by editing only `extension.json`.
 - `extensions/talk-pilot/lib/`: controller and helpers. Start with `controller.mjs`.
-- `extensions/talk-pilot/voice-picker.mjs`: the `/talk-voice` picker, run in a Rex pane.
+- `extensions/talk-pilot/voice-picker.mjs`: the `/talk-voice` picker, run in a split in Rex,
+  cmux or herdr. `lib/terminal.mjs` holds the per-terminal commands.
 - `extensions/talk-pilot/vendor/ws/`: vendored `ws` 8.x. Plugins install without
   `npm install`, so runtime code has no other dependencies.
 - `native/TalkPilotAudio.swift`: echo-cancelling audio helper and menu bar item, built on first

@@ -8,7 +8,7 @@ import { isContinueIntent, isShushIntent, isStopIntent, toComposerLine } from ".
 import { LiveClient } from "./live-client.mjs";
 import { ensureNativeHelper } from "./native-build.mjs";
 import { ReadoutChunker, speakableText, splitSentences, unspokenSentences } from "./readout.mjs";
-import { currentRexBlock, findOnPath, openVoicePicker, typeIntoPane } from "./rex.mjs";
+import { TERMINAL_NAMES, detectTerminal, findOnPath, openVoicePicker, typeIntoPane } from "./terminal.mjs";
 import { TranscriptTracker } from "./turns.mjs";
 import { VOICES, findVoice, voiceLabel, voiceSample } from "./voices.mjs";
 
@@ -187,7 +187,7 @@ export class TalkController {
             this.#subscribeToCopilot(run);
             this.pumpTimer = setInterval(() => this.#pump(), PUMP_INTERVAL_MS);
             this.state = "running";
-            const how = this.#inputMethod() === "rex" ? "typed into this pane" : "sent to Copilot";
+            const how = this.#terminal() ? "typed into this pane" : "sent to Copilot";
             const echo = audio.echoCancelled ? "" : " No echo cancellation: use headphones.";
             const muted = this.userMuted ? " The microphone is muted; unmute it from the menu bar." : "";
             await this.#log(
@@ -213,19 +213,29 @@ export class TalkController {
     }
 
     /**
-     * Picks a voice by name, or from a picker when no name is given, and saves it. In Rex the
-     * picker opens in its own pane and plays each voice as you move to it; elsewhere Copilot's
-     * own picker is used and the chosen voice plays a sample.
+     * Picks a voice by name, or from a picker when no name is given, and saves it. In Rex, cmux
+     * and herdr the picker opens in a pane below Copilot and plays each voice as you move to it;
+     * elsewhere Copilot's own picker is used and the chosen voice plays a sample.
      */
     async chooseVoice(name = "") {
+        // Slash commands don't await this, so a bad config file must be reported, not thrown.
+        try {
+            await this.#chooseVoice(name);
+        } catch (error) {
+            await this.#log(error.message, "error");
+        }
+    }
+
+    async #chooseVoice(name) {
         let voice = name.trim() ? findVoice(name) : null;
         if (name.trim() && !voice) {
             await this.#log(`unknown voice "${name.trim()}". Voices: ${VOICES.map((v) => v.id).join(", ")}.`, "error");
             return;
         }
         if (voice) return this.#applyVoice(voice, { sample: true });
-        const node = currentRexBlock(this.env) ? this.deps.findNode() : null;
-        if (node) return this.#pickInPane(node);
+        const terminal = this.#terminal();
+        const node = terminal ? this.deps.findNode() : null;
+        if (node) return this.#pickInPane(node, terminal);
         let picked = null;
         try {
             picked = await this.session.ui.select("Pick a voice for talk-pilot. You'll hear a sample.", VOICES.map(voiceLabel));
@@ -236,17 +246,17 @@ export class TalkController {
         if (picked) await this.#applyVoice(findVoice(picked), { sample: true });
     }
 
-    async #pickInPane(node) {
+    async #pickInPane(node, terminal) {
         if (this.picking) return;
         this.picking = true;
         // The samples play through the speakers, so GPT-Live gets silence instead of the microphone.
         this.micMuted = true;
         try {
             const result = await this.deps.openVoicePicker({
-                block: currentRexBlock(this.env),
+                terminal,
                 script: join(this.pluginRoot, "extensions", "talk-pilot", "voice-picker.mjs"),
                 node,
-                rexCommand: this.config?.rexCommand ?? loadConfig(this.env).config.rexCommand,
+                commands: this.#terminalCommands(),
                 env: this.env,
             });
             const voice = findVoice(result?.voice);
@@ -326,10 +336,19 @@ export class TalkController {
         return this.stopping;
     }
 
+    /** The terminal pane Copilot runs in, when talk-pilot can type into it; null means the SDK. */
+    #terminal() {
+        const config = this.config ?? loadConfig(this.env).config;
+        return detectTerminal(this.env, config.input.method);
+    }
+
+    #terminalCommands() {
+        const config = this.config ?? loadConfig(this.env).config;
+        return { rex: config.rexCommand, cmux: config.cmuxCommand, herdr: config.herdrCommand };
+    }
+
     #inputMethod() {
-        const method = this.config.input.method;
-        if (method !== "auto") return method;
-        return currentRexBlock(this.env) ? "rex" : "sdk";
+        return this.#terminal()?.kind ?? "sdk";
     }
 
     async #createAudio() {
@@ -614,12 +633,13 @@ export class TalkController {
 
     async #deliver(line) {
         this.#debug(`deliver via ${this.#inputMethod()}: ${JSON.stringify(line)}`);
-        if (this.#inputMethod() === "rex") {
+        const terminal = this.#terminal();
+        if (terminal) {
             try {
-                await this.deps.typeIntoPane(line, { block: currentRexBlock(this.env), rexCommand: this.config.rexCommand });
+                await this.deps.typeIntoPane(line, { terminal, commands: this.#terminalCommands(), env: this.env });
                 return;
             } catch (error) {
-                await this.#log(`typing through Rex failed (${error.message}); sending directly.`, "warning");
+                await this.#log(`typing through ${TERMINAL_NAMES[terminal.kind]} failed (${error.message}); sending directly.`, "warning");
             }
         }
         await this.session.send({ prompt: line });

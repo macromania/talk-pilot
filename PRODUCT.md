@@ -29,8 +29,9 @@ a new agent, and it listens while it speaks.
 
 ## Operating Context
 
-- Runs inside GitHub Copilot CLI sessions, usually in the Rex terminal, on macOS with laptop
-  speakers or headphones.
+- Runs inside GitHub Copilot CLI sessions in any macOS terminal, with laptop speakers or
+  headphones. In Rex, cmux and herdr it types into the Copilot pane; in others it sends to the
+  session directly.
 - Signs in with the user's `az login`; deploys a Foundry resource, project and `gpt-live-1.2`
   deployment with Bicep.
 - Commands: `/talk`, `/talk-voice`, `/shush`; spoken "stop", "continue", "shush"; a macOS menu

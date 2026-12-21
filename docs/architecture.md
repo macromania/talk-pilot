@@ -24,8 +24,16 @@
 4. "stop", "cancel" and "never mind" stop the voice the same way the menu's Stop speaking does
    (see Interruptions). Nothing in talk-pilot calls `session.abort()`: Copilot's turn keeps
    running when you stop the voice or end the conversation. "continue" re-queues an interrupted
-   read-out. Anything else is typed into the Copilot pane with `rex send` (text on stdin) and
-   `rex send-key enter`, or sent with `session.send()` outside Rex.
+   read-out. Anything else is typed into the Copilot pane and submitted, which also answers a
+   question or permission prompt Copilot has open: `rex send` and `rex send-key enter` in Rex,
+   `cmux paste --force --submit` in cmux (a paste is taken literally, and `--force` lets it into
+   open prompts, which cmux otherwise refuses), and `herdr pane run` in herdr. In any other
+   terminal, the words go to `session.send()`; the SDK has no call that answers an open
+   question, so they queue as the next message. `lib/terminal.mjs` picks the terminal: only the
+   one that set `TERM_PROGRAM` counts (`rex`, `herdr`, or `ghostty` with cmux's variables),
+   because pane variables leak. herdr panes inherit the variables of the terminal that runs herdr,
+   and an app opened from a terminal inherits that terminal's, so cmux opened from Rex carries
+   `REX_BLOCK`.
 5. A hand-off without new words is answered quietly with `session.thinking.append`: GPT-Live
    often opens extra hand-offs right after one it already made, and answering those with
    "say it again" made it ask the user to repeat a request already in the pane.
@@ -42,15 +50,16 @@
 8. `/shush`, or saying "shush" or "stop listening", sends `session.close`, waits for
    `session.closed`, and stops the helper. The CLI holds slash commands until the agent's turn
    ends, so the spoken form is the one that works while Copilot is busy.
-9. `/talk-voice` in Rex opens `voice-picker.mjs` in a pane below Copilot. Moving to a voice
+9. `/talk-voice` in Rex, cmux or herdr opens `voice-picker.mjs` in a split below Copilot. When
+   the picker finishes, the split is closed and Copilot gets focus back. Moving to a voice
    plays its sample at once: each sample is rendered once by a short GPT-Live session, cached
    in `~/Library/Caches/talk-pilot/samples/`, and the neighbours of the selection are rendered
    ahead. The pane plays through the audio helper's playback-only mode (`--no-mic`). While it
    is open, an active conversation sends GPT-Live silence instead of the microphone, so the
    samples aren't heard as requests. Enter writes the choice to a result file the extension
    reads; the conversation then restarts with the new voice, because the voice is fixed at
-   session start. Outside Rex, Copilot's own picker is used and the chosen voice plays its
-   sample afterwards.
+   session start. In other terminals, Copilot's own picker is used and the chosen voice plays
+   its sample afterwards.
 
 ## Interruptions
 

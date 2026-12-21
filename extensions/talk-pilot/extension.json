@@ -8,7 +8,7 @@
     },
     {
       "name": "talk-voice",
-      "description": "Pick the voice talk-pilot reads with. Move through the list to hear each voice; Enter keeps it. /talk-voice <name> sets one directly."
+      "description": "Pick the voice talk-pilot reads with. In Rex, cmux or herdr each voice plays as you move to it; Enter keeps it. /talk-voice <name> sets one directly."
     },
     {
       "name": "shush",
