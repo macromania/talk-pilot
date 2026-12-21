@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Voice conversations with GitHub Copilot CLI through GPT-Live on Azure.",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "plugins": [
     {
       "name": "talk-pilot",
       "source": "./",
       "description": "Talk to GitHub Copilot CLI. GPT-Live on Azure listens, types your request into the Copilot pane through Rex, and reads the streamed reply aloud. Start with /talk, stop with /shush.",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "author": {
         "name": "Mahmut Canga",
         "url": "https://github.com/macromania"
