@@ -66,7 +66,7 @@ export function createPiSession(pi) {
 
     return {
         agentName: "Pi",
-        // Pi can accept voice requests directly, even while busy. Rex is only needed for its picker.
+        // Pi can accept voice requests directly, even while busy. A terminal pane is used only for the voice picker.
         inputMethod: "sdk",
         bindContext,
         async log(message, { level = "info" } = {}) {

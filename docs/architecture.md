@@ -70,15 +70,17 @@ assistant messages to the controller's stream interface, using a distinct ID for
 to avoid reading the final text twice. Thinking, tool calls, and tool results are not read.
 User-message starts clear old read-outs; tool starts provide quiet progress notes to GPT-Live.
 
-With `input.method: auto`, Pi uses `pi.sendUserMessage()` even in Rex. Busy requests use
-`deliverAs: "followUp"`, so they wait without aborting ongoing work. Spoken text does not
-expand into slash commands. During manual compaction or tree navigation, requests are rejected
-with a visible error asking the user to repeat them afterwards; a missing model is reported too.
-Pi returns no delivery acknowledgement, so these guards cover known rejection states rather than
-guaranteeing delivery. Explicit `input.method: rex` still opts into pane typing.
-Pi's `/shush` command works while busy. Shutdown, reload, and session replacement await voice
-cleanup without exiting Pi or aborting its agent. The audio helper, menu bar, Azure config,
-read-out filtering, and Rex voice picker are shared with Copilot.
+With `input.method: auto`, Pi uses `pi.sendUserMessage()` even in Rex, cmux or herdr: the
+controller's `#inputTerminal()` skips pane typing for a host whose session sets
+`inputMethod: "sdk"`, while `#terminal()` still opens the `/talk-voice` picker in the pane. Busy
+requests use `deliverAs: "followUp"`, so they wait without aborting ongoing work. Spoken text
+does not expand into slash commands. During manual compaction or tree navigation, requests are
+rejected with a visible error asking the user to repeat them afterwards; a missing model is
+reported too. Pi returns no delivery acknowledgement, so these guards cover known rejection
+states rather than guaranteeing delivery. Setting `input.method` to `rex`, `cmux` or `herdr`
+still opts into pane typing. Pi's `/shush` command works while busy. Shutdown, reload, and
+session replacement await voice cleanup without exiting Pi or aborting its agent. The audio
+helper, menu bar, Azure config, read-out filtering, and voice picker are shared with Copilot.
 
 ## Interruptions
 

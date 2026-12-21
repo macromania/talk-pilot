@@ -203,6 +203,40 @@ test("Pi voice requests use direct follow-ups even in Rex, and shush never cance
     }
 });
 
+test("Pi sends directly in cmux and herdr but opens the voice picker in the pane; input.method naming the terminal types instead", async () => {
+    const terminals = {
+        cmux: { TERM_PROGRAM: "ghostty", CMUX_SURFACE_ID: "surface:1" },
+        herdr: { TERM_PROGRAM: "herdr", HERDR_ENV: "1", HERDR_PANE_ID: "w1:p2" },
+    };
+    for (const [kind, env] of Object.entries(terminals)) {
+        for (const method of ["auto", kind]) {
+            const pi = fakePi();
+            const session = createPiSession(pi);
+            await pi.fire("session_start");
+            let picker = null;
+            const deps = { findNode: () => "/usr/bin/node", openVoicePicker: async (options) => ((picker = options), { cancelled: true }) };
+            const { controller, typed, configFile } = await startedController({ rexBlock: null, env, session, deps, start: false });
+            writeFileSync(configFile, JSON.stringify({ endpoint: "https://res.openai.azure.com/", greeting: "", input: { method } }));
+            await controller.start();
+            try {
+                handOff(FakeLive.last, "explain this repo", 2000);
+                if (method === "auto") {
+                    await until(() => pi.sent.length === 1);
+                    assert.equal(typed.length, 0, kind);
+                } else {
+                    await until(() => typed.length === 1);
+                    assert.equal(typed[0].terminal.kind, kind);
+                    assert.equal(pi.sent.length, 0);
+                }
+                await controller.chooseVoice();
+                assert.equal(picker?.terminal.kind, kind, `${kind} ${method}`);
+            } finally {
+                await controller.stop();
+            }
+        }
+    }
+});
+
 test("Pi streams through the controller's prose filter without duplicate final text", async () => {
     const pi = fakePi();
     const session = createPiSession(pi);
