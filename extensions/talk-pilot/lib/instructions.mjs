@@ -15,11 +15,11 @@ const READOUT = {
     ],
 };
 
-/** Conversation instructions for GPT-Live. The coding work itself stays with Copilot. */
-export function buildInstructions(config) {
+/** Conversation instructions for GPT-Live. The coding work itself stays with the host agent. */
+export function buildInstructions(config, agentName = "GitHub Copilot CLI") {
     const readout = READOUT[config.readout.mode] ?? READOUT.verbatim;
     return [
-        "You are the voice of GitHub Copilot CLI, a coding agent working in the user's terminal. The user talks to the agent through you.",
+        `You are the voice of ${agentName}, a coding agent working in the user's terminal. The user talks to the agent through you.`,
         "",
         "Handing requests to the agent:",
         "- Delegate every request, question, or instruction about code, files, commands, tools, the repository, or the computer. Delegate as soon as the user finishes the request.",

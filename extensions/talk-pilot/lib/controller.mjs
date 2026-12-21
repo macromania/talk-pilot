@@ -35,10 +35,10 @@ const DEFAULT_TIMING = Object.freeze({
 });
 
 /** GPT-Live session settings. Azure validates the session strictly, so optional fields are sent only when set. */
-export function sessionConfig(config) {
+export function sessionConfig(config, agentName) {
     const session = {
         model: config.deployment,
-        instructions: buildInstructions(config),
+        instructions: buildInstructions(config, agentName),
         audio: { output: { voice: config.voice } },
         delegation: { type: "client" },
     };
@@ -55,7 +55,7 @@ function chunkWhole(markdown, maxChars) {
 
 /**
  * Runs one voice conversation: microphone to GPT-Live, GPT-Live hand-offs to the
- * Copilot pane, Copilot's streamed reply back to GPT-Live to be read aloud.
+ * agent session, the agent's streamed reply back to GPT-Live to be read aloud.
  */
 export class TalkController {
     constructor({ session, pluginRoot, env = process.env, deps = {}, timing = {} }) {
@@ -173,7 +173,7 @@ export class TalkController {
             this.live = live;
             live.on("event", (event) => current() && this.#onLiveEvent(event, run));
             live.on("close", () => current() && this.#onLiveClosed());
-            await live.connect(sessionConfig(config));
+            await live.connect(sessionConfig(config, this.session.agentName));
             if (!current()) return;
 
             await this.#startAudio(audio, run);
@@ -184,10 +184,10 @@ export class TalkController {
                 if (current()) await this.#teardown();
                 return;
             }
-            this.#subscribeToCopilot(run);
+            this.#subscribeToAgent(run);
             this.pumpTimer = setInterval(() => this.#pump(), PUMP_INTERVAL_MS);
             this.state = "running";
-            const how = this.#terminal() ? "typed into this pane" : "sent to Copilot";
+            const how = this.#inputTerminal() ? "typed into this pane" : `sent to ${this.session.agentName ?? "Copilot"}`;
             const echo = audio.echoCancelled ? "" : " No echo cancellation: use headphones.";
             const muted = this.userMuted ? " The microphone is muted; unmute it from the menu bar." : "";
             await this.#log(
@@ -336,10 +336,21 @@ export class TalkController {
         return this.stopping;
     }
 
-    /** The terminal pane Copilot runs in, when talk-pilot can type into it; null means the SDK. */
+    /** The terminal pane the agent runs in, when talk-pilot can type into it; null means the SDK. */
     #terminal() {
         const config = this.config ?? loadConfig(this.env).config;
         return detectTerminal(this.env, config.input.method);
+    }
+
+    /**
+     * The pane requests are typed into, or null to send them through the session. A host that
+     * sends directly (Pi) still opens the voice picker in the pane; only `input.method` set to a
+     * terminal makes it type requests there.
+     */
+    #inputTerminal() {
+        const config = this.config ?? loadConfig(this.env).config;
+        if (config.input.method === "auto" && this.session.inputMethod === "sdk") return null;
+        return this.#terminal();
     }
 
     #terminalCommands() {
@@ -348,7 +359,7 @@ export class TalkController {
     }
 
     #inputMethod() {
-        return this.#terminal()?.kind ?? "sdk";
+        return this.#inputTerminal()?.kind ?? "sdk";
     }
 
     async #createAudio() {
@@ -633,7 +644,7 @@ export class TalkController {
 
     async #deliver(line) {
         this.#debug(`deliver via ${this.#inputMethod()}: ${JSON.stringify(line)}`);
-        const terminal = this.#terminal();
+        const terminal = this.#inputTerminal();
         if (terminal) {
             try {
                 await this.deps.typeIntoPane(line, { terminal, commands: this.#terminalCommands(), env: this.env });
@@ -645,7 +656,7 @@ export class TalkController {
         await this.session.send({ prompt: line });
     }
 
-    #subscribeToCopilot(run) {
+    #subscribeToAgent(run) {
         const on = (type, handler) => this.unsubscribers.push(this.session.on(type, (event) => this.run === run && handler(event)));
         on("assistant.message_delta", (event) => {
             if (event.agentId) return;

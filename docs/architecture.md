@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | Plugin manifest | `plugin.json` | Points Copilot CLI at `extensions/`. |
 | Extension | `extensions/talk-pilot/extension.mjs`, `extension.json` | Registers `/talk` and `/shush`. `extension.json` declares them, so the extension starts only when you run one. |
+| Pi extension | `pi/extension.js`, `package.json` (`pi.extensions`) | Registers the same commands and adapts Pi events, direct follow-up messages, notifications, and voice selection to the shared controller. |
 | Controller | `extensions/talk-pilot/lib/controller.mjs` | Runs one conversation: audio, GPT-Live, hand-offs, read-out pacing, interruptions. |
 | GPT-Live client | `extensions/talk-pilot/lib/live-client.mjs` | WebSocket to `wss://<resource>.openai.azure.com/openai/v1/live/sessions` with an Entra bearer token from `az`. |
 | Read-out filter | `extensions/talk-pilot/lib/readout.mjs` | Turns streamed Markdown into speakable sentences and drops code, diffs, commands and URLs. |
@@ -60,6 +61,21 @@
    reads; the conversation then restarts with the new voice, because the voice is fixed at
    session start. In other terminals, Copilot's own picker is used and the chosen voice plays
    its sample afterwards.
+
+## Pi integration
+
+The Copilot entry point remains separate: Pi's package manifest loads only `pi/extension.js`,
+so Pi never imports the Copilot SDK. The adapter maps Pi's `text_delta` updates and finalized
+assistant messages to the controller's stream interface, using a distinct ID for each message
+to avoid reading the final text twice. Thinking, tool calls, and tool results are not read.
+User-message starts clear old read-outs; tool starts provide quiet progress notes to GPT-Live.
+
+With `input.method: auto`, Pi uses `pi.sendUserMessage()` even in Rex. Busy requests use
+`deliverAs: "followUp"`, so they wait without aborting ongoing work. Spoken text does not
+expand into slash commands. Explicit `input.method: rex` still opts into pane typing.
+Pi's `/shush` command works while busy. Shutdown, reload, and session replacement await voice
+cleanup without exiting Pi or aborting its agent. The audio helper, menu bar, Azure config,
+read-out filtering, and Rex voice picker are shared with Copilot.
 
 ## Interruptions
 

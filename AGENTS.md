@@ -1,11 +1,12 @@
 # AGENTS.md
 
-talk-pilot is a GitHub Copilot CLI plugin for voice conversations through GPT-Live on Azure.
+talk-pilot is a GitHub Copilot CLI plugin and Pi extension for voice conversations through GPT-Live on Azure.
 This file is a map. Details live in `docs/`.
 
 ## Where things are
 
-- `plugin.json`: plugin manifest. `extensions/` holds the extension.
+- `plugin.json`: Copilot plugin manifest. `extensions/` holds the Copilot extension and shared code.
+- `pi/extension.js`: Pi entry point and session adapter. `package.json` declares it under `pi.extensions`.
 - `.github/plugin/marketplace.json`: marketplace `talk-pilot` listing this repo as plugin
   `talk-pilot`. Keep its `version` and `description` in step with `plugin.json`.
 - `extensions/talk-pilot/extension.mjs`: registers `/talk` and `/shush`. Command metadata comes

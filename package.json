@@ -2,8 +2,11 @@
   "name": "talk-pilot",
   "version": "0.5.0",
   "private": true,
-  "description": "Voice conversations with GitHub Copilot CLI through GPT-Live on Azure.",
+  "description": "Voice conversations with GitHub Copilot CLI and Pi through GPT-Live on Azure.",
   "type": "module",
+  "pi": {
+    "extensions": ["./pi/extension.js"]
+  },
   "license": "MIT",
   "engines": {
     "node": ">=22"
