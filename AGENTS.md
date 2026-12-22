@@ -50,3 +50,16 @@ npm run smoke:live       # needs a deployment and az login
 - GPT-Live appends (`commentary`, `thinking`, `instructions`) take at most 500 tokens.
 - Azure rejects unknown session fields; add new ones only when set.
 - Test behavior through `TalkController` with the fakes in `test/controller.test.mjs`.
+- Every release gets an annotated tag `vX.Y.Z` and a GitHub Release with the same notes. Follow
+  Releasing below.
+
+## Releasing
+
+1. Commit `Release X.Y.Z`, setting `version` in `package.json`, `plugin.json` and both places in
+   `.github/plugin/marketplace.json`.
+2. Tag that commit: `git tag -a vX.Y.Z -F notes.md`. The notes are one summary line, then one
+   bullet per user-visible change since the last tag.
+3. Push `main` and the tag, and wait for CI to pass.
+4. From the repo folder, run
+   `gh release create vX.Y.Z --verify-tag --notes-from-tag --title "talk-pilot X.Y.Z"`.
+   `--notes-from-tag` doesn't work with `--repo`.
