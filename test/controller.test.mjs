@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { TalkController } from "../extensions/talk-pilot/lib/controller.mjs";
+import { createPiSession } from "../pi/extension.js";
+import { fakePi } from "./helpers/pi.mjs";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // GPT-Live audio: speech is about -18 dBFS here; while idle GPT-Live sends digital silence.
@@ -119,11 +121,10 @@ function fakeSession() {
     return session;
 }
 
-async function startedController({ rexBlock = "block:test", env = {}, timing = {}, start = true, deps = {} } = {}) {
+async function startedController({ rexBlock = "block:test", env = {}, timing = {}, start = true, deps = {}, session = fakeSession() } = {}) {
     const dir = mkdtempSync(join(tmpdir(), "talk-pilot-"));
     const configFile = join(dir, "config.json");
     writeFileSync(configFile, JSON.stringify({ endpoint: "https://res.openai.azure.com/", greeting: "" }));
-    const session = fakeSession();
     const typed = [];
     const controller = new TalkController({
         session,
@@ -142,7 +143,7 @@ async function startedController({ rexBlock = "block:test", env = {}, timing = {
     });
     if (!start) return { controller, session, typed, configFile };
     await controller.start();
-    assert.equal(controller.state, "running", session.logs.join("\n"));
+    assert.equal(controller.state, "running", session.logs?.join("\n"));
     return { controller, session, typed, configFile, live: FakeLive.last, audio: FakeAudio.last };
 }
 
@@ -179,6 +180,139 @@ test("without Rex the request is sent through the session", async () => {
     assert.equal(session.sent[0], "explain this repo");
     assert.equal(typed.length, 0);
     await controller.stop();
+});
+
+test("Pi voice requests use direct follow-ups even in Rex, and shush never cancels agent work", async () => {
+    const pi = fakePi();
+    const session = createPiSession(pi);
+    await pi.fire("session_start");
+    const { controller, live, typed } = await startedController({ session });
+    try {
+        assert.match(live.session.instructions, /voice of Pi,/);
+        assert.ok(!live.session.instructions.includes("Copilot"));
+        handOff(live, "explain this repo", 2000);
+        await until(() => pi.sent.length === 1);
+        assert.deepEqual(pi.sent[0], { content: "explain this repo", options: { deliverAs: "followUp" } });
+        assert.equal(typed.length, 0);
+        handOff(live, "shush", 9000);
+        await until(() => controller.state === "idle");
+        assert.equal(live.closed, true);
+        assert.equal(pi.sent.length, 1);
+    } finally {
+        if (controller.active) await controller.stop();
+    }
+});
+
+test("Pi sends directly in cmux and herdr but opens the voice picker in the pane; input.method naming the terminal types instead", async () => {
+    const terminals = {
+        cmux: { TERM_PROGRAM: "ghostty", CMUX_SURFACE_ID: "surface:1" },
+        herdr: { TERM_PROGRAM: "herdr", HERDR_ENV: "1", HERDR_PANE_ID: "w1:p2" },
+    };
+    for (const [kind, env] of Object.entries(terminals)) {
+        for (const method of ["auto", kind]) {
+            const pi = fakePi();
+            const session = createPiSession(pi);
+            await pi.fire("session_start");
+            let picker = null;
+            const deps = { findNode: () => "/usr/bin/node", openVoicePicker: async (options) => ((picker = options), { cancelled: true }) };
+            const { controller, typed, configFile } = await startedController({ rexBlock: null, env, session, deps, start: false });
+            writeFileSync(configFile, JSON.stringify({ endpoint: "https://res.openai.azure.com/", greeting: "", input: { method } }));
+            await controller.start();
+            try {
+                handOff(FakeLive.last, "explain this repo", 2000);
+                if (method === "auto") {
+                    await until(() => pi.sent.length === 1);
+                    assert.equal(typed.length, 0, kind);
+                } else {
+                    await until(() => typed.length === 1);
+                    assert.equal(typed[0].terminal.kind, kind);
+                    assert.equal(pi.sent.length, 0);
+                }
+                await controller.chooseVoice();
+                assert.equal(picker?.terminal.kind, kind, `${kind} ${method}`);
+            } finally {
+                await controller.stop();
+            }
+        }
+    }
+});
+
+test("Pi streams through the controller's prose filter without duplicate final text", async () => {
+    const pi = fakePi();
+    const session = createPiSession(pi);
+    await pi.fire("session_start");
+    const { controller } = await startedController({ session });
+    try {
+        const content = "I fixed it.\n```js\nconst secret = 1;\n```\nTests pass now.";
+        await pi.fire("message_start", { message: { role: "assistant", content: [] } });
+        await pi.fire("message_update", {
+            message: { role: "assistant", content: [{ type: "text", text: content }] },
+            assistantMessageEvent: { type: "text_delta", delta: content },
+        });
+        await pi.fire("message_end", { message: { role: "assistant", content: [{ type: "text", text: content }] } });
+        assert.deepEqual(controller.queue, ["I fixed it.", "Tests pass now."]);
+        await pi.fire("message_start", { message: { role: "user", content: [{ type: "text", text: "A new request" }] } });
+        assert.deepEqual(controller.queue, []);
+    } finally {
+        await controller.stop();
+    }
+});
+
+for (const mode of ["verbatim", "summary", "off"]) {
+    test(`Pi text-block boundaries keep fenced code out of Azure commentary (${mode})`, async () => {
+        const pi = fakePi();
+        const session = createPiSession(pi);
+        await pi.fire("session_start");
+        const { controller, live } = await startedController({ session });
+        try {
+            controller.config.readout = { ...controller.config.readout, mode };
+            const first = "Here is the change I made.";
+            const second = "```js\nconst token = readSecret();\n```\nThe tests pass now.";
+            const message = { role: "assistant", content: [
+                { type: "text", text: first },
+                { type: "thinking", thinking: "Private reasoning" },
+                { type: "text", text: second },
+            ] };
+            const update = (type, contentIndex, delta) => pi.fire("message_update", {
+                message, assistantMessageEvent: { type, contentIndex, delta },
+            });
+            await pi.fire("message_start", { message: { role: "assistant", content: [] } });
+            await update("text_delta", 0, first);
+            await update("thinking_delta", 1, "Private reasoning");
+            await update("text_delta", 2, "```js\n");
+            await update("text_delta", 2, "const token = readSecret();\n```\nThe tests pass now.");
+            await pi.fire("message_end", { message });
+            await until(() => live.sent.some((event) => event.type === "commentary"));
+            const spoken = live.sent.filter((event) => event.type === "commentary").map((event) => event.content).join(" ");
+            assert.equal(spoken, "Here is the change I made. The tests pass now.");
+            assert.ok(!JSON.stringify(live.sent).includes("readSecret"));
+            assert.ok(!JSON.stringify(live.sent).includes("Private reasoning"));
+        } finally {
+            await controller.stop();
+        }
+    });
+}
+
+test("Pi's known rejection states are logged without telling GPT-Live the request was sent", async () => {
+    for (const reason of ["compact", "tree", "model"]) {
+        const pi = fakePi();
+        const session = createPiSession(pi);
+        await pi.fire("session_start");
+        const { controller, live } = await startedController({ session });
+        try {
+            if (reason === "model") pi.ctx.model = undefined;
+            else {
+                pi.ctx.isIdle = () => false;
+                await pi.fire(`session_before_${reason}`, { reason: "manual" });
+            }
+            handOff(live, "run the unit tests", 2000);
+            await until(() => pi.notifications.some((note) => /hand-off failed/.test(note.message)));
+            assert.deepEqual(pi.sent, []);
+            assert.ok(!live.sent.some((event) => event.content?.startsWith("Sent to the coding agent")));
+        } finally {
+            await controller.stop();
+        }
+    }
 });
 
 test("streamed Copilot text is read through GPT-Live without code, tied to the hand-off", async () => {
